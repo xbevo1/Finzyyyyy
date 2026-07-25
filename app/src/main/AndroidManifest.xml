@@ -1,98 +1,38 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-
-    <!-- Used only by the historical currency-rate client. No SMS permission is requested. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <application
-        android:name=".ExpenseManagerApplication"
-        android:allowBackup="false"
-        android:hasFragileUserData="false"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
-        android:supportsRtl="true"
-        android:theme="@style/ExpenseManager.Theme.Splash.Final"
-        android:usesCleartextTraffic="false"
-        tools:targetApi="s">
-
-        <profileable
-            android:shell="true"
-            tools:targetApi="q" />
-
-        <activity
-            android:name=".automation.AutomationSettingsActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".automation.BankStatementImportActivity"
-            android:exported="false" />
-
-        <service
-            android:name=".automation.BankNotificationListenerService"
-            android:exported="true"
-            android:label="Finzy automatic transaction tracking"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <receiver
-            android:name=".widget.ExpenseWidgetReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/balance_widget_info" />
-        </receiver>
-
-        <provider
-            android:name=".utils.GenericFileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/provider_paths" />
-        </provider>
-
-        <provider
-            android:name="androidx.startup.InitializationProvider"
-            android:authorities="${applicationId}.androidx-startup"
-            android:exported="false"
-            tools:node="merge">
-
-            <meta-data
-                android:name="com.naveenapps.expensemanager.initializer.KoinInitializer"
-                android:value="androidx.startup" />
-            <meta-data
-                android:name="com.naveenapps.expensemanager.initializer.WorkManagerInitializer"
-                android:value="androidx.startup" />
-            <meta-data
-                android:name="com.naveenapps.expensemanager.initializer.PreloadDatabaseInitializer"
-                android:value="androidx.startup" />
-            <meta-data
-                android:name="com.naveenapps.expensemanager.initializer.AppInitializer"
-                android:value="androidx.startup" />
-            <meta-data
-                android:name="androidx.work.WorkManagerInitializer"
-                android:value="androidx.startup"
-                tools:node="remove" />
-        </provider>
-    </application>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+<!--  Used only by the historical currency-rate client. No SMS permission is requested.  -->
+<uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<application android:name=".ExpenseManagerApplication" android:allowBackup="false" android:hasFragileUserData="false" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:roundIcon="@mipmap/ic_launcher_round" android:supportsRtl="true" android:theme="@style/ExpenseManager.Theme" android:usesCleartextTraffic="false" tools:targetApi="s">
+<profileable android:shell="true" tools:targetApi="q"/>
+<activity android:name=".automation.AutomationSettingsActivity" android:exported="false" android:theme="@style/ExpenseManager.Theme"/>
+<activity android:name=".automation.BankStatementImportActivity" android:exported="false" android:theme="@style/ExpenseManager.Theme"/>
+<service android:name=".automation.BankNotificationListenerService" android:exported="true" android:label="Finzy automatic transaction tracking" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+<intent-filter>
+<action android:name="android.service.notification.NotificationListenerService"/>
+</intent-filter>
+</service>
+<activity android:name=".MainActivity" android:exported="true" android:theme="@style/ExpenseManager.Theme.Splash.Final">
+<intent-filter>
+<action android:name="android.intent.action.MAIN"/>
+<category android:name="android.intent.category.LAUNCHER"/>
+</intent-filter>
+</activity>
+<receiver android:name=".widget.ExpenseWidgetReceiver" android:exported="true">
+<intent-filter>
+<action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+</intent-filter>
+<meta-data android:name="android.appwidget.provider" android:resource="@xml/balance_widget_info"/>
+</receiver>
+<provider android:name=".utils.GenericFileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true">
+<meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/provider_paths"/>
+</provider>
+<provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" android:exported="false" tools:node="merge">
+<meta-data android:name="com.naveenapps.expensemanager.initializer.KoinInitializer" android:value="androidx.startup"/>
+<meta-data android:name="com.naveenapps.expensemanager.initializer.WorkManagerInitializer" android:value="androidx.startup"/>
+<meta-data android:name="com.naveenapps.expensemanager.initializer.PreloadDatabaseInitializer" android:value="androidx.startup"/>
+<meta-data android:name="com.naveenapps.expensemanager.initializer.AppInitializer" android:value="androidx.startup"/>
+<meta-data android:name="androidx.work.WorkManagerInitializer" android:value="androidx.startup" tools:node="remove"/>
+</provider>
+</application>
 </manifest>
