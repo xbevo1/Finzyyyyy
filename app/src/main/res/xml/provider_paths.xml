@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="finzy_exports" path="." />
+    <cache-path name="finzy_share_cache" path="." />
+</paths>

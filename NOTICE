@@ -1,0 +1,9 @@
+Finzy privacy build
+
+This project is derived from Expense Manager by Naveen Kumar Kuppan.
+Original project: https://github.com/nkuppan/expense-manager
+Original license: Apache License 2.0, retained in LICENSE.
+
+Finzy-specific modifications include local ADCB notification parsing, local ADCB CSV import,
+removal of Firebase telemetry and remote configuration, disabled Android cloud backup,
+password-protected database backups, and historical currency-rate lookup.
