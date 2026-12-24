@@ -1,233 +1,277 @@
 package com.naveenapps.expensemanager.automation
 
 import android.content.Context
-import com.naveenapps.expensemanager.core.domain.usecase.account.GetAllAccountsUseCase
-import com.naveenapps.expensemanager.core.domain.usecase.category.AddCategoryUseCase
-import com.naveenapps.expensemanager.core.domain.usecase.category.GetAllCategoryUseCase
-import com.naveenapps.expensemanager.core.domain.usecase.transaction.AddTransactionUseCase
-import com.naveenapps.expensemanager.core.domain.usecase.transaction.FindTransactionByIdUseCase
-import com.naveenapps.expensemanager.core.model.Account
-import com.naveenapps.expensemanager.core.model.AccountType
+import com.naveenapps.expensemanager.core.banking.BankNotification
+import com.naveenapps.expensemanager.core.banking.BankParser
+import com.naveenapps.expensemanager.core.banking.BankParsers
+import com.naveenapps.expensemanager.core.banking.BankText
+import com.naveenapps.expensemanager.core.banking.CapturedAlert
+import com.naveenapps.expensemanager.core.banking.MerchantNormalizer
+import com.naveenapps.expensemanager.core.banking.NotificationOutcome
+import com.naveenapps.expensemanager.core.banking.ParseResult
+import com.naveenapps.expensemanager.core.banking.ParsedTransaction
+import com.naveenapps.expensemanager.core.banking.ParsedTransactionKind
 import com.naveenapps.expensemanager.core.model.Amount
-import com.naveenapps.expensemanager.core.model.Category
-import com.naveenapps.expensemanager.core.model.CategoryType
 import com.naveenapps.expensemanager.core.model.Resource
-import com.naveenapps.expensemanager.core.model.StoredIcon
 import com.naveenapps.expensemanager.core.model.Transaction
-import com.naveenapps.expensemanager.core.model.TransactionType
-import com.naveenapps.expensemanager.core.repository.SettingsRepository
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
+import com.naveenapps.expensemanager.core.model.UnmatchedNotification
+import com.naveenapps.expensemanager.core.repository.AccountRepository
+import com.naveenapps.expensemanager.core.repository.BankCaptureRepository
+import com.naveenapps.expensemanager.core.repository.TransactionRepository
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.koin.core.context.GlobalContext
 import java.security.MessageDigest
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 sealed class AutomationSaveResult {
-    data class Saved(val transactionId: String, val amountAed: Double, val category: String) : AutomationSaveResult()
-    data object Duplicate : AutomationSaveResult()
-    data object QueuedForRate : AutomationSaveResult()
+    data class Saved(
+        val transactionId: String,
+        val amount: Double,
+        val currencyCode: String,
+        val category: String,
+        val isVerified: Boolean,
+    ) : AutomationSaveResult()
+
+    data class QueuedForRate(val id: String, val amount: Double, val currencyCode: String) : AutomationSaveResult()
     data class PendingRefund(val amount: Double, val currencyCode: String, val merchant: String) : AutomationSaveResult()
     data class Failed(val reason: String) : AutomationSaveResult()
+
+    /** Nothing to tell the user: a duplicate, a balance update, or a message stored for review. */
+    data object Quiet : AutomationSaveResult()
 }
+
+/** Everything needed to save a captured transaction, now or once an exchange rate is available. */
+data class CaptureRequest(
+    val id: String,
+    val bankName: String,
+    val accountId: String,
+    val accountCurrency: String,
+    val transaction: ParsedTransaction,
+    val isVerified: Boolean,
+    /** When the alert was sent, for ordering balances. */
+    val statedOn: Date,
+)
 
 class AutomationTransactionWriter(private val context: Context) {
     private val koin get() = GlobalContext.get()
-    private val getAllAccountsUseCase: GetAllAccountsUseCase get() = koin.get()
-    private val getAllCategoryUseCase: GetAllCategoryUseCase get() = koin.get()
-    private val addCategoryUseCase: AddCategoryUseCase get() = koin.get()
-    private val addTransactionUseCase: AddTransactionUseCase get() = koin.get()
-    private val findTransactionByIdUseCase: FindTransactionByIdUseCase get() = koin.get()
-    private val settingsRepository: SettingsRepository get() = koin.get()
-    private val currencyRateClient = CurrencyRateClient(context)
+    private val captures: BankCaptureRepository get() = koin.get()
+    private val transactions: TransactionRepository get() = koin.get()
+    private val bankAccounts by lazy { BankAccounts(koin.get<AccountRepository>(), koin.get(), koin.get()) }
+    private val autoCategories by lazy { AutoCategories(koin.get(), koin.get()) }
 
-    suspend fun save(
-        parsed: ParsedBankNotification,
-        sourceId: String = stableNotificationId(parsed),
-        allowQueue: Boolean = true,
-    ): AutomationSaveResult {
-        // The ADCB refund alert says the balance will be credited later. Do not inflate the
-        // account balance before the actual credit notification arrives.
+    /** One alert at a time: two copies arriving together must not both pass the duplicate check. */
+    suspend fun process(message: VisibleMessage): AutomationSaveResult = lock.withLock {
+        val active = bankAccounts.activeBankIds()
+        val outcomes = message.wordings.map { it to BankParsers.read(it, active) }
+
+        outcomes.forEach { (wording, outcome) ->
+            if (outcome is NotificationOutcome.Read) return@withLock save(wording, outcome.bank, outcome.result)
+        }
+        // A one-time code in any wording means none of them may be stored.
+        val isSensitive = message.wordings.any { BankText.isOneTimeCode(BankText.normalize(it.text)) }
+        if (!message.isGroupSummary && !isSensitive) {
+            outcomes.firstOrNull { it.second is NotificationOutcome.Unmatched }?.let { (wording, outcome) ->
+                storeUnmatched(wording, (outcome as NotificationOutcome.Unmatched).bank)
+            }
+        }
+        AutomationSaveResult.Quiet
+    }
+
+    private suspend fun storeUnmatched(message: BankNotification, bank: BankParser?) {
+        captures.addUnmatched(
+            UnmatchedNotification(
+                id = hash(BankText.normalize(message.text)),
+                bankId = bank?.id,
+                sourcePackage = message.sourcePackage,
+                sender = message.sender,
+                text = message.text,
+                postedAt = message.postedAt,
+            ),
+        )
+    }
+
+    private suspend fun save(message: BankNotification, bank: BankParser, result: ParseResult): AutomationSaveResult {
+        val parsed = when (result) {
+            ParseResult.Sensitive -> return AutomationSaveResult.Quiet
+            is ParseResult.BalanceOnly -> {
+                val account = bankAccounts.resolve(bank, result.balance.currencyCode, result.accountHint, false)
+                if (account?.isCertain == true) {
+                    captures.confirmBalance(account.account.id, result.balance.amount, message.postedAt)
+                }
+                return AutomationSaveResult.Quiet
+            }
+            is ParseResult.Transaction -> result.value.notAfter(message.postedAt)
+        }
+        val alert = parsed.toAlert(message, bank)
+
         if (parsed.kind == ParsedTransactionKind.REFUND && parsed.isPending) {
+            // The bank has not paid this out yet. Its record is kept apart from real credits, so
+            // the credit that follows is not taken for a copy of this notice.
+            val notice = alert.copy(bankId = "${bank.id}/pending")
+            if (captures.isDuplicate(notice)) return AutomationSaveResult.Quiet
             PendingRefundStore(context).add(parsed)
-            return AutomationSaveResult.PendingRefund(parsed.amount, parsed.currencyCode, parsed.merchant)
-        }
-        if (findTransactionByIdUseCase.invoke(sourceId) is Resource.Success) {
-            return AutomationSaveResult.Duplicate
+            captures.rememberAlert(notice)
+            return AutomationSaveResult.PendingRefund(parsed.amount, parsed.currencyCode, parsed.label)
         }
 
-        val matchedRefund = if (
-            parsed.kind == ParsedTransactionKind.INCOME &&
-            !parsed.merchant.equals("Salary", ignoreCase = true)
-        ) {
-            PendingRefundStore(context).takeMatch(parsed.amount, parsed.currencyCode, parsed.occurredAt)
-        } else {
-            null
-        }
-        val effectiveParsed = matchedRefund?.let {
-            parsed.copy(
-                kind = ParsedTransactionKind.REFUND,
-                merchant = it.merchant,
-                isPending = false,
-            )
-        } ?: parsed
-
-        val rate = if (effectiveParsed.currencyCode.equals("AED", ignoreCase = true)) {
-            1.0
-        } else {
-            currencyRateClient.getHistoricalRate(
-                effectiveParsed.currencyCode,
-                "AED",
-                effectiveParsed.occurredAt,
-            ) ?: if (allowQueue) {
-                PendingTransactionQueue(context).add(sourceId, effectiveParsed)
-                ForeignRateRetryWorker.enqueue(context)
-                return AutomationSaveResult.QueuedForRate
-            } else {
-                return AutomationSaveResult.Failed("Exchange rate unavailable")
-            }
-        }
-        val baseAed = effectiveParsed.amount * rate
-        val feeAed = effectiveParsed.foreignFeePercent?.let { baseAed * it / 100.0 } ?: 0.0
-        val amountAed = baseAed + feeAed
-
-        val fromAccount = resolveDefaultAccount()
+        val accountCurrency = parsed.balance?.currencyCode ?: bankAccounts.currencyFor(bank, parsed.currencyCode)
+        val match = bankAccounts.resolve(bank, accountCurrency, parsed.accountHint, parsed.isCreditCard)
             ?: return AutomationSaveResult.Failed("No account is available")
-        val categoryName = categoryFor(effectiveParsed)
-        val categoryType = if (
-            effectiveParsed.kind == ParsedTransactionKind.INCOME ||
-            effectiveParsed.kind == ParsedTransactionKind.REFUND
-        ) {
-            CategoryType.INCOME
+        // Without knowing which account it is, a balance could overwrite the wrong one.
+        val balance = parsed.balance?.amount?.takeIf { match.isCertain }
+        val statedOn = parsed.statedOn(message.postedAt)
+
+        val isKnown = captures.isDuplicate(alert) ||
+            transactions.findTransactionById(legacyId(parsed)) is Resource.Success
+        if (isKnown) {
+            // The second copy can still carry the balance that the first one lacked.
+            balance?.let { captures.confirmBalance(match.account.id, it, statedOn) }
+            return AutomationSaveResult.Quiet
+        }
+
+        val refund = parsed.takeIf { it.kind == ParsedTransactionKind.INCOME && it.merchant == null }
+            ?.let { PendingRefundStore(context).takeMatch(it.amount, it.currencyCode, it.occurredAt) }
+        val request = CaptureRequest(
+            id = "notification-" + hash("${alert.textHash}|${message.postedAt.time}"),
+            bankName = bank.displayName.substringBefore(" ("),
+            accountId = match.account.id,
+            accountCurrency = accountCurrency,
+            transaction = if (refund == null) {
+                parsed
+            } else {
+                parsed.copy(kind = ParsedTransactionKind.REFUND, merchant = refund.merchant, label = refund.label)
+            },
+            isVerified = parsed.isVerified && match.isCertain,
+            statedOn = statedOn,
+        )
+        return persist(request, alert, balance) ?: run {
+            PendingTransactionQueue(context).add(request)
+            captures.rememberAlert(alert)
+            // The balance is already in the right currency, so it does not wait for the rate.
+            balance?.let { captures.confirmBalance(match.account.id, it, statedOn) }
+            ForeignRateRetryWorker.enqueue(context)
+            AutomationSaveResult.QueuedForRate(request.id, parsed.amount, parsed.currencyCode)
+        }
+    }
+
+    /** Older versions queued ADCB purchases without an account. */
+    suspend fun assignAccount(request: CaptureRequest): CaptureRequest? {
+        val bank = BankParsers.find("adcb") ?: return null
+        return bankAccounts.resolve(bank, request.accountCurrency, accountHint = null, isCreditCard = false)
+            ?.let { request.copy(accountId = it.account.id) }
+    }
+
+    /** Saves [request], or returns null when an exchange rate is needed and not available yet. */
+    suspend fun persist(
+        request: CaptureRequest,
+        alert: CapturedAlert? = null,
+        balance: Double? = null,
+    ): AutomationSaveResult? {
+        val parsed = request.transaction
+        val isForeign = !parsed.currencyCode.equals(request.accountCurrency, ignoreCase = true)
+        val rate = if (isForeign) {
+            CurrencyRateClient(context)
+                .getHistoricalRate(parsed.currencyCode, request.accountCurrency, parsed.occurredAt) ?: return null
         } else {
-            CategoryType.EXPENSE
+            1.0
         }
-        val category = resolveCategory(categoryName, categoryType)
+        val amount = parsed.amount * rate * (1 + (if (isForeign) parsed.foreignFeePercent ?: 0.0 else 0.0) / 100)
+        val category = autoCategories.categoryFor(parsed.kind, parsed.merchant)
             ?: return AutomationSaveResult.Failed("Category could not be created")
-        val transactionType = when (effectiveParsed.kind) {
-            ParsedTransactionKind.INCOME,
-            ParsedTransactionKind.REFUND,
-                -> TransactionType.INCOME
-            ParsedTransactionKind.EXPENSE,
-            ParsedTransactionKind.TRANSFER_OUT,
-                -> TransactionType.EXPENSE
-        }
+
         val notes = buildList {
-            add(effectiveParsed.merchant)
-            if (effectiveParsed.kind == ParsedTransactionKind.TRANSFER_OUT) {
-                add("Outgoing bank transfer; review and change to an internal transfer if it was between your own accounts")
+            if (parsed.merchant == null) add(parsed.label)
+            if (parsed.kind == ParsedTransactionKind.TRANSFER_OUT) {
+                add("Outgoing bank transfer; change it to an internal transfer if it was between your own accounts")
             }
-            if (!effectiveParsed.currencyCode.equals("AED", ignoreCase = true)) {
+            if (isForeign) {
                 add(
-                    "Original ${effectiveParsed.currencyCode.uppercase(Locale.ENGLISH)} " +
-                        "${formatAmount(effectiveParsed.amount)}; estimated AED ${formatAmount(amountAed)} " +
-                        "at rate ${formatRate(rate)}" +
-                        (effectiveParsed.foreignFeePercent?.let { "; fee $it%" } ?: ""),
+                    "Original ${parsed.currencyCode} ${money(parsed.amount)}; estimated ${request.accountCurrency} " +
+                        "${money(amount)} at rate ${String.format(Locale.US, "%.6f", rate)}" +
+                        (parsed.foreignFeePercent?.let { "; fee $it%" } ?: ""),
                 )
             }
-            add("Automatically captured from an ADCB notification")
+            add("Automatically captured from a ${request.bankName} notification")
         }.joinToString(" · ").take(500)
 
-        val transaction = Transaction(
-            id = sourceId,
-            notes = notes,
-            categoryId = category.id,
-            fromAccountId = fromAccount.id,
-            toAccountId = null,
-            amount = Amount(amountAed),
-            imagePath = "",
-            type = transactionType,
-            createdOn = effectiveParsed.occurredAt,
-            updatedOn = Date(),
+        val saved = captures.saveCaptured(
+            transaction = Transaction(
+                id = request.id,
+                notes = notes,
+                categoryId = category.id,
+                fromAccountId = request.accountId,
+                toAccountId = null,
+                amount = Amount(amount),
+                imagePath = "",
+                type = parsed.kind.transactionType,
+                // A bank clock slightly ahead must not make the balance it stated look older than this.
+                createdOn = minOf(parsed.occurredAt, request.statedOn),
+                updatedOn = Date(),
+                merchant = parsed.merchant,
+                merchantKey = MerchantNormalizer.key(parsed.merchant),
+                isVerified = request.isVerified,
+            ),
+            alert = alert,
+            balance = balance,
+            on = request.statedOn,
         )
-        return when (val result = addTransactionUseCase(transaction)) {
-            is Resource.Success -> {
-                PendingTransactionQueue(context).remove(sourceId)
-                AutomationSaveResult.Saved(sourceId, amountAed, category.name)
-            }
-            is Resource.Error -> AutomationSaveResult.Failed(
-                result.exception.message ?: "Could not save transaction",
-            )
-        }
-    }
-
-    private suspend fun resolveDefaultAccount(): Account? {
-        val accounts = getAllAccountsUseCase().first()
-        val preferredId = settingsRepository.getDefaultAccount().firstOrNull()
-        return accounts.firstOrNull { it.id == preferredId }
-            ?: accounts.firstOrNull { it.name.contains("bank", ignoreCase = true) }
-            ?: accounts.firstOrNull { it.type == AccountType.REGULAR }
-            ?: accounts.firstOrNull()
-    }
-
-    private suspend fun resolveCategory(name: String, type: CategoryType): Category? {
-        val categories = getAllCategoryUseCase().first()
-        categories.firstOrNull { it.name.equals(name, ignoreCase = true) && it.type == type }?.let { return it }
-        val now = Date()
-        val category = Category(
-            id = "auto-category-${name.lowercase(Locale.ENGLISH).replace(Regex("[^a-z0-9]+"), "-")}-${type.name.lowercase()}",
-            name = name,
-            type = type,
-            storedIcon = categoryIcon(name),
-            createdOn = now,
-            updatedOn = now,
+        if (!saved) return AutomationSaveResult.Quiet
+        return AutomationSaveResult.Saved(
+            request.id, amount, request.accountCurrency, category.name, request.isVerified,
         )
-        return when (addCategoryUseCase(category)) {
-            is Resource.Success -> category
-            is Resource.Error -> getAllCategoryUseCase().first().firstOrNull {
-                it.name.equals(name, ignoreCase = true) && it.type == type
-            }
-        }
     }
 
-    private fun categoryFor(parsed: ParsedBankNotification): String {
-        if (parsed.kind == ParsedTransactionKind.REFUND) return "Refunds"
-        if (parsed.kind == ParsedTransactionKind.TRANSFER_OUT) return "Transfers"
-        if (parsed.kind == ParsedTransactionKind.INCOME) {
-            return if (parsed.merchant.equals("Salary", ignoreCase = true)) "Salary" else "Gift"
+    /** A date later than the delivery was misread or is in another time zone. */
+    private fun ParsedTransaction.notAfter(postedAt: Date): ParsedTransaction =
+        if (occurredAt.time > postedAt.time + CLOCK_TOLERANCE_MS) {
+            copy(occurredAt = postedAt, hasExplicitTime = false)
+        } else {
+            this
         }
-        val merchant = parsed.merchant.uppercase(Locale.ENGLISH)
-        return when {
-            listOf("MCDONALD", "TALABAT", "NOON FOOD", "RESTAURANT", "CAFE", "COFFEE", "KFC", "BURGER", "PIZZA").any(merchant::contains) -> "Food"
-            listOf("LULU", "CARREFOUR", "HYPER", "GROCERY", "SUPERMARKET", "AMAZON NOW", "NOON MINUT").any(merchant::contains) -> "Groceries"
-            listOf("CAREEM", "UBER", "TAXI", "ADNOC", "FUEL", "PETROL").any(merchant::contains) -> "Transportation"
-            listOf("BOOKING", "HOTEL", "EGYPTAIR", "ETIHAD", "FLIGHT", "TRIP.COM").any(merchant::contains) -> "Leisure"
-            listOf("PHARM", "CLINIC", "HOSPITAL").any(merchant::contains) -> "Health"
-            listOf("GOOGLE", "NETFLIX", "SPOTIFY").any(merchant::contains) -> "Utilities"
-            else -> "Shopping"
-        }
-    }
 
-    private fun categoryIcon(name: String): StoredIcon = when (name) {
-        "Refunds" -> StoredIcon("redeem", "#26A69A")
-        "Transfers" -> StoredIcon("account_balance_wallet", "#7E57C2")
-        "Bank Fees" -> StoredIcon("payments", "#78909C")
-        "Groceries" -> StoredIcon("shopping_cart", "#66BB6A")
-        "Salary" -> StoredIcon("savings", "#4CAF50")
-        "Gift" -> StoredIcon("featured_seasonal_and_gifts", "#E65100")
-        "Food" -> StoredIcon("restaurant", "#9C27B0")
-        "Transportation" -> StoredIcon("travel", "#03A9F4")
-        "Leisure" -> StoredIcon("flights_and_hotels", "#3F51B5")
-        "Health" -> StoredIcon("home_health", "#673AB7")
-        "Utilities" -> StoredIcon("other_admission", "#00BCD4")
-        else -> StoredIcon("shopping_cart", "#2196F3")
-    }
+    /**
+     * Printed times are cut to the minute, so the delivery time orders alerts better. A message
+     * delivered late keeps its printed time, so it cannot replace a newer balance.
+     */
+    private fun ParsedTransaction.statedOn(postedAt: Date): Date =
+        if (hasExplicitTime && abs(postedAt.time - occurredAt.time) > CLOCK_TOLERANCE_MS) occurredAt else postedAt
+
+    private fun ParsedTransaction.toAlert(message: BankNotification, bank: BankParser) = CapturedAlert(
+        textHash = hash(BankText.normalize(message.text)),
+        bankId = bank.id,
+        sourcePackage = message.sourcePackage,
+        isCredit = kind.isCredit,
+        amount = amount,
+        currencyCode = currencyCode,
+        merchantKey = MerchantNormalizer.key(merchant),
+        accountHint = accountHint,
+        balance = balance?.amount,
+        occurredAt = occurredAt.time,
+        hasExplicitTime = hasExplicitTime,
+        postedAt = message.postedAt.time,
+    )
 
     companion object {
-        fun stableNotificationId(parsed: ParsedBankNotification): String {
-            val bucket = parsed.occurredAt.time / (5 * 60 * 1000L)
-            val source = listOf(
-                parsed.kind.name,
-                formatAmount(parsed.amount),
-                parsed.currencyCode.uppercase(Locale.ENGLISH),
-                parsed.merchant.uppercase(Locale.ENGLISH).replace(Regex("\\s+"), " "),
-                bucket.toString(),
-            ).joinToString("|")
-            val digest = MessageDigest.getInstance("SHA-256").digest(source.toByteArray())
-            return "notification-" + digest.take(16).joinToString("") { "%02x".format(it) }
-        }
+        private const val CLOCK_TOLERANCE_MS = 10 * 60 * 1000L
+        private val lock = Mutex()
 
-        private fun formatAmount(value: Double): String = String.format(Locale.US, "%.2f", value)
-        private fun formatRate(value: Double): String = String.format(Locale.US, "%.6f", value)
+        private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
+
+        private fun hash(text: String): String = MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+
+        /** The id older versions gave this alert. Messaging apps still show alerts from before the update. */
+        private fun legacyId(parsed: ParsedTransaction): String = "notification-" + hash(
+            listOf(
+                parsed.kind.name,
+                money(parsed.amount),
+                parsed.currencyCode.uppercase(Locale.ENGLISH),
+                parsed.label.uppercase(Locale.ENGLISH).replace(Regex("\\s+"), " "),
+                (parsed.occurredAt.time / (5 * 60 * 1000L)).toString(),
+            ).joinToString("|"),
+        )
     }
 }

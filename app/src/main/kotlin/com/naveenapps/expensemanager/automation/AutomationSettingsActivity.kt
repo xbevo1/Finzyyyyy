@@ -1,5 +1,7 @@
 package com.naveenapps.expensemanager.automation
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -54,6 +56,9 @@ class AutomationSettingsActivity : AppCompatActivity() {
                         trackingEnabled = it
                         AutomationPreferences(this).enabled = it
                     },
+                    onOpenUnmatched = {
+                        startActivity(Intent(this, UnmatchedNotificationsActivity::class.java))
+                    },
                     onOpenAccess = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
@@ -79,6 +84,7 @@ private fun AutomationSettingsScreen(
     trackingEnabled: Boolean,
     onBack: () -> Unit,
     onTrackingChange: (Boolean) -> Unit,
+    onOpenUnmatched: () -> Unit,
     onOpenAccess: () -> Unit,
 ) {
     Scaffold(
@@ -93,6 +99,7 @@ private fun AutomationSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -123,6 +130,9 @@ private fun AutomationSettingsScreen(
                     Button(onClick = onOpenAccess, modifier = Modifier.fillMaxWidth()) {
                         Text(if (listenerEnabled) "Review notification access" else "Enable notification access")
                     }
+                    TextButton(onClick = onOpenUnmatched, modifier = Modifier.fillMaxWidth()) {
+                        Text("Review messages Finzy could not read")
+                    }
                 }
             }
 
@@ -133,9 +143,9 @@ private fun AutomationSettingsScreen(
                 ) {
                     Text("Privacy", style = MaterialTheme.typography.titleMedium)
                     Text("No READ_SMS or RECEIVE_SMS permission is used.")
-                    Text("Unmatched notifications are discarded immediately and are never stored.")
-                    Text("Account numbers, card numbers, balances and raw notification text are not saved.")
-                    Text("The app stays offline for AED transactions.")
+                    Text("Transactions, balances and the last digits of your account number are stored on this device only.")
+                    Text("Messages about money that Finzy could not read are kept on this device until you dismiss them. One-time codes are never stored.")
+                    Text("The app stays offline for transactions in your account's own currency.")
                     Text(
                         "For foreign currencies only, it requests a historical currency/date rate from cdn.jsdelivr.net. Merchant and transaction details are never sent.",
                     )

@@ -89,7 +89,7 @@ class BankStatementImportActivity : AppCompatActivity() {
         lifecycleScope.launch {
             state = runCatching {
                 val result = withContext(Dispatchers.IO) {
-                    BankStatementImporter(this@BankStatementImportActivity).import(statement)
+                    BankStatementImporter().import(statement)
                 }
                 ImportUiState.Done(result)
             }.getOrElse { ImportUiState.Error(it.message ?: "The import failed.") }
@@ -171,8 +171,8 @@ private fun StatementPreview(state: ImportUiState.Ready) {
             Text(state.fileName, style = MaterialTheme.typography.titleMedium)
             Text("Detected ${statement.rows.size} transactions")
             Text("Currency: ${statement.currencyCode}")
-            statement.openingBalance?.let { Text("Opening balance: AED ${money(it)}") }
-            statement.closingBalance?.let { Text("Closing balance: AED ${money(it)}") }
+            statement.openingBalance?.let { Text("Opening balance: ${statement.currencyCode} ${money(it)}") }
+            statement.closingBalance?.let { Text("Closing balance: ${statement.currencyCode} ${money(it)}") }
             Text("Debit rows become expenses. Credit rows become income. Salary and refunds are recognized separately.")
         }
     }
@@ -202,13 +202,9 @@ private fun ImportResultView(result: StatementImportResult, onChooseFile: () -> 
             Text("Duplicates skipped: ${result.skippedDuplicates}")
             Text("Failed: ${result.failed}")
             Text("Account: ${result.accountName}")
-            if (result.openingBalanceApplied) Text("The statement opening balance was applied before importing.")
-            result.expectedClosingBalance?.let { expected ->
-                Text("Statement closing balance: AED ${money(expected)}")
-            }
-            result.calculatedClosingBalance?.let { calculated ->
-                Text("App account balance: AED ${money(calculated)}")
-            }
+            result.confirmedBalance?.let { balance ->
+                Text("Account balance set from the statement: ${result.currencyCode} ${money(balance)}")
+            } ?: Text("Account balance unchanged: a newer balance is already stored, or the file has none.")
         }
     }
     TextButton(onClick = onChooseFile, modifier = Modifier.fillMaxWidth()) { Text("Import another statement") }

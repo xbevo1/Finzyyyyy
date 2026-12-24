@@ -1,6 +1,8 @@
 package com.naveenapps.expensemanager.automation
 
 import android.content.Context
+import com.naveenapps.expensemanager.core.banking.ParsedTransaction
+import com.naveenapps.expensemanager.core.banking.ParsedTransactionKind
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Date
@@ -11,12 +13,12 @@ class PendingRefundStore(context: Context) {
     private val preferences = context.getSharedPreferences("finzy_pending_refunds", Context.MODE_PRIVATE)
 
     @Synchronized
-    fun add(parsed: ParsedBankNotification) {
+    fun add(parsed: ParsedTransaction) {
         val current = readAll().toMutableList()
         val duplicate = current.any {
             it.currencyCode.equals(parsed.currencyCode, ignoreCase = true) &&
                 abs(it.amount - parsed.amount) < 0.005 &&
-                it.merchant.equals(parsed.merchant, ignoreCase = true) &&
+                it.label.equals(parsed.label, ignoreCase = true) &&
                 abs(it.occurredAt.time - parsed.occurredAt.time) < DUPLICATE_WINDOW_MS
         }
         if (!duplicate) {
@@ -30,7 +32,7 @@ class PendingRefundStore(context: Context) {
      * The match is intentionally conservative and expires after 14 days.
      */
     @Synchronized
-    fun takeMatch(amount: Double, currencyCode: String, creditedAt: Date): ParsedBankNotification? {
+    fun takeMatch(amount: Double, currencyCode: String, creditedAt: Date): ParsedTransaction? {
         val current = readAll().toMutableList()
         val index = current.indexOfLast {
             it.currencyCode.equals(currencyCode, ignoreCase = true) &&
@@ -47,7 +49,7 @@ class PendingRefundStore(context: Context) {
     @Synchronized
     fun count(): Int = readAll().size
 
-    private fun readAll(): List<ParsedBankNotification> {
+    private fun readAll(): List<ParsedTransaction> {
         val raw = preferences.getString(KEY_DATA, null) ?: return emptyList()
         return runCatching {
             val array = JSONArray(raw)
@@ -55,13 +57,13 @@ class PendingRefundStore(context: Context) {
                 for (index in 0 until array.length()) {
                     val item = array.getJSONObject(index)
                     add(
-                        ParsedBankNotification(
+                        ParsedTransaction(
                             kind = ParsedTransactionKind.REFUND,
                             amount = item.getDouble("amount"),
                             currencyCode = item.getString("currency"),
-                            merchant = item.getString("merchant"),
+                            merchant = item.getString("merchant").takeUnless { it == "Refund" },
+                            label = item.getString("merchant"),
                             occurredAt = Date(item.getLong("occurredAt")),
-                            foreignFeePercent = null,
                             isPending = true,
                         ),
                     )
@@ -70,7 +72,7 @@ class PendingRefundStore(context: Context) {
         }.getOrDefault(emptyList())
     }
 
-    private fun write(values: List<ParsedBankNotification>) {
+    private fun write(values: List<ParsedTransaction>) {
         val now = System.currentTimeMillis()
         val array = JSONArray()
         values
@@ -81,7 +83,7 @@ class PendingRefundStore(context: Context) {
                     JSONObject()
                         .put("amount", value.amount)
                         .put("currency", value.currencyCode)
-                        .put("merchant", value.merchant)
+                        .put("merchant", value.label)
                         .put("occurredAt", value.occurredAt.time),
                 )
             }

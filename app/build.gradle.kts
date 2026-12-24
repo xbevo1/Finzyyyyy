@@ -41,6 +41,10 @@ android {
     }
 
     testOptions {
+        unitTests {
+            // For Robolectric
+            isIncludeAndroidResources = true
+        }
         managedDevices {
             devices {
                 maybeCreate<com.android.build.api.dsl.ManagedVirtualDevice>("pixel2api30").apply {
@@ -54,6 +58,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:banking"))
     implementation(project(":core:common"))
     implementation(project(":core:model"))
     implementation(project(":core:designsystem"))
@@ -94,5 +99,7 @@ dependencies {
     implementation(libs.androidx.glance.material3)
 
     testImplementation(project(":core:testing"))
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.ext)
     androidTestImplementation(project(":core:testing"))
 }

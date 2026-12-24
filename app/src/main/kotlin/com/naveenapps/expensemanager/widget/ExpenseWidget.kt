@@ -1,5 +1,8 @@
 package com.naveenapps.expensemanager.widget
 
+import com.naveenapps.expensemanager.core.model.summary
+import com.naveenapps.expensemanager.core.model.currency
+import com.naveenapps.expensemanager.core.model.inOneCurrency
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -173,13 +176,15 @@ internal suspend fun refreshExpenseWidgetData(context: Context) {
         getCurrency.invoke(),
         getTransactions.invoke(),
         getDateRange.invoke(),
-    ) { currency, transactions, _ ->
-        val incomeValue = transactions
-            ?.filter { it.type == TransactionType.INCOME }
-            ?.sumOf { it.amount.amount } ?: 0.0
-        val expenseValue = transactions
-            ?.filter { it.type == TransactionType.EXPENSE }
-            ?.sumOf { it.amount.amount } ?: 0.0
+    ) { mainCurrency, transactions, _ ->
+        val totals = transactions.orEmpty().inOneCurrency(mainCurrency)
+        val currency = totals.currency
+        val incomeValue = totals.transactions
+            .filter { it.type == TransactionType.INCOME }
+            .sumOf { it.amount.amount }
+        val expenseValue = totals.transactions
+            .filter { it.type == TransactionType.EXPENSE }
+            .sumOf { it.amount.amount }
 
         val incomeStr = formatAmount.invoke(incomeValue, currency).amountString.orEmpty()
         val expenseStr = formatAmount.invoke(expenseValue, currency).amountString.orEmpty()
@@ -192,8 +197,8 @@ internal suspend fun refreshExpenseWidgetData(context: Context) {
             .joinToString("") { tx ->
                 val categoryName = tx.category.titleResId?.let { context.getString(it) }
                     ?: tx.category.name
-                val displayName = tx.notes.ifBlank { categoryName }
-                val amtStr = formatAmount.invoke(tx.amount.amount, currency).amountString.orEmpty()
+                val displayName = tx.summary.ifBlank { categoryName }
+                val amtStr = formatAmount.invoke(tx.amount.amount, tx.currency(mainCurrency)).amountString.orEmpty()
                 "${displayName}${tx.category.storedIcon.name}${tx.category.storedIcon.backgroundColor}${amtStr}${tx.type == TransactionType.INCOME}"
             }
 
@@ -332,7 +337,7 @@ fun CompactWidget(data: ExpenseWidgetData) {
 
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
-                    text = "Balance",
+                    text = "Net",
                     style = TextStyle(
                         color = fixedColor(WidgetColors.WhiteDim),
                         fontSize = 10.sp
@@ -397,7 +402,7 @@ fun StandardWidget(data: ExpenseWidgetData) {
         ) {
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
-                    text = "Total balance",
+                    text = "Income minus expenses",
                     style = TextStyle(
                         color = fixedColor(WidgetColors.WhiteDim),
                         fontSize = 11.sp
@@ -534,7 +539,7 @@ fun ExpandedWidget(data: ExpenseWidgetData) {
                 .fillMaxHeight()
         ) {
             Text(
-                text = "Total balance",
+                text = "Income minus expenses",
                 style = TextStyle(color = fixedColor(WidgetColors.WhiteDim), fontSize = 10.sp)
             )
             Text(

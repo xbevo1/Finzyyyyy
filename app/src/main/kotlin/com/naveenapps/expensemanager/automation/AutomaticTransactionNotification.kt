@@ -15,37 +15,33 @@ import java.util.Locale
 object AutomaticTransactionNotification {
     private const val CHANNEL_ID = "automatic_transactions"
 
-    fun showSaved(context: Context, result: AutomationSaveResult.Saved) {
-        show(
+    fun show(context: Context, result: AutomationSaveResult) = when (result) {
+        is AutomationSaveResult.Saved -> show(
             context,
-            title = "Transaction captured",
-            message = "AED ${String.format(Locale.US, "%.2f", result.amountAed)} saved as ${result.category}",
+            title = if (result.isVerified) "Transaction captured" else "Please check this transaction",
+            message = "${money(result.currencyCode, result.amount)} saved as ${result.category}",
             id = result.transactionId.hashCode(),
         )
-    }
-
-    fun showQueued(context: Context, parsed: ParsedBankNotification) {
-        show(
+        is AutomationSaveResult.QueuedForRate -> show(
             context,
             title = "Waiting for exchange rate",
-            message = "${parsed.currencyCode} ${String.format(Locale.US, "%.2f", parsed.amount)} will be added when internet is available.",
-            id = AutomationTransactionWriter.stableNotificationId(parsed).hashCode(),
+            message = "${money(result.currencyCode, result.amount)} will be added when internet is available.",
+            id = result.id.hashCode(),
         )
-    }
-
-
-    fun showPendingRefund(context: Context, result: AutomationSaveResult.PendingRefund) {
-        show(
+        is AutomationSaveResult.PendingRefund -> show(
             context,
             title = "Refund pending",
-            message = "${result.currencyCode} ${String.format(Locale.US, "%.2f", result.amount)} from ${result.merchant} was noted but not added to your balance yet.",
+            message = "${money(result.currencyCode, result.amount)} from ${result.merchant} was noted. " +
+                "It is added when the bank credits it.",
             id = "pending-refund-${result.currencyCode}-${result.amount}-${result.merchant}".hashCode(),
         )
+        is AutomationSaveResult.Failed ->
+            show(context, "Transaction needs attention", result.reason, result.reason.hashCode())
+        AutomationSaveResult.Quiet -> Unit
     }
 
-    fun showFailure(context: Context, message: String) {
-        show(context, "Transaction needs attention", message, message.hashCode())
-    }
+    private fun money(currencyCode: String, amount: Double) =
+        "$currencyCode ${String.format(Locale.US, "%.2f", amount)}"
 
     private fun show(context: Context, title: String, message: String, id: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

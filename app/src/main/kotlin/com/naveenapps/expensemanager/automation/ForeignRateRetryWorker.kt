@@ -18,9 +18,10 @@ class ForeignRateRetryWorker(
         val queue = PendingTransactionQueue(applicationContext)
         val writer = AutomationTransactionWriter(applicationContext)
         var hasFailures = false
-        queue.readAll().forEach { (id, parsed) ->
-            when (writer.save(parsed, sourceId = id, allowQueue = false)) {
-                is AutomationSaveResult.Saved, AutomationSaveResult.Duplicate -> queue.remove(id)
+        queue.readAll().forEach { stored ->
+            val request = if (stored.accountId.isBlank()) writer.assignAccount(stored) else stored
+            when (request?.let { writer.persist(it) }) {
+                is AutomationSaveResult.Saved, AutomationSaveResult.Quiet -> queue.remove(stored.id)
                 else -> hasFailures = true
             }
         }

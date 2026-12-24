@@ -1,65 +1,70 @@
 package com.naveenapps.expensemanager.automation
 
 import android.content.Context
+import com.naveenapps.expensemanager.core.banking.ParsedTransaction
+import com.naveenapps.expensemanager.core.banking.ParsedTransactionKind
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Date
 
+/** Foreign purchases waiting for an exchange rate. */
 class PendingTransactionQueue(context: Context) {
     private val preferences = context.getSharedPreferences("finzy_pending_transactions", Context.MODE_PRIVATE)
 
-    @Synchronized
-    fun add(sourceId: String, parsed: ParsedBankNotification) {
-        val current = readAll().toMutableMap()
-        current[sourceId] = parsed
-        write(current)
+    fun add(request: CaptureRequest) = synchronized(lock) {
+        write(readAll().filterNot { it.id == request.id } + request)
     }
 
-    @Synchronized
-    fun remove(sourceId: String) {
-        val current = readAll().toMutableMap()
-        current.remove(sourceId)
-        write(current)
-    }
+    fun remove(id: String) = synchronized(lock) { write(readAll().filterNot { it.id == id }) }
 
-    @Synchronized
-    fun readAll(): Map<String, ParsedBankNotification> {
-        val raw = preferences.getString(KEY_DATA, null) ?: return emptyMap()
-        return runCatching {
+    /** Entries queued by older versions have no account and come back with a blank account id. */
+    fun readAll(): List<CaptureRequest> = synchronized(lock) {
+        val raw = preferences.getString(KEY_DATA, null) ?: return emptyList()
+        runCatching {
             val array = JSONArray(raw)
-            buildMap {
-                for (index in 0 until array.length()) {
-                    val item = array.getJSONObject(index)
-                    put(
-                        item.getString("id"),
-                        ParsedBankNotification(
-                            kind = ParsedTransactionKind.valueOf(item.getString("kind")),
-                            amount = item.getDouble("amount"),
-                            currencyCode = item.getString("currency"),
-                            merchant = item.getString("merchant"),
-                            occurredAt = Date(item.getLong("occurredAt")),
-                            foreignFeePercent = item.optDouble("feePercent").takeUnless { it.isNaN() },
-                            isPending = item.optBoolean("pending", false),
-                        ),
-                    )
-                }
+            List(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                val label = item.getString("merchant")
+                CaptureRequest(
+                    id = item.getString("id"),
+                    bankName = item.optString("bankName", "ADCB"),
+                    accountId = item.optString("accountId"),
+                    accountCurrency = item.optString("accountCurrency", "AED"),
+                    transaction = ParsedTransaction(
+                        kind = ParsedTransactionKind.valueOf(item.getString("kind")),
+                        amount = item.getDouble("amount"),
+                        currencyCode = item.getString("currency"),
+                        merchant = label.takeIf { item.optBoolean("hasMerchant", true) },
+                        label = label,
+                        occurredAt = Date(item.getLong("occurredAt")),
+                        foreignFeePercent = item.optDouble("feePercent").takeUnless { it.isNaN() },
+                    ),
+                    isVerified = item.optBoolean("verified", true),
+                    statedOn = Date(item.optLong("statedOn", item.getLong("occurredAt"))),
+                )
             }
-        }.getOrDefault(emptyMap())
+        }.getOrDefault(emptyList())
     }
 
-    private fun write(values: Map<String, ParsedBankNotification>) {
+    private fun write(values: List<CaptureRequest>) {
         val array = JSONArray()
-        values.entries.toList().takeLast(100).forEach { (id, value) ->
+        values.takeLast(100).forEach { request ->
+            val parsed = request.transaction
             array.put(
                 JSONObject()
-                    .put("id", id)
-                    .put("kind", value.kind.name)
-                    .put("amount", value.amount)
-                    .put("currency", value.currencyCode)
-                    .put("merchant", value.merchant)
-                    .put("occurredAt", value.occurredAt.time)
-                    .put("feePercent", value.foreignFeePercent ?: JSONObject.NULL)
-                    .put("pending", value.isPending),
+                    .put("id", request.id)
+                    .put("bankName", request.bankName)
+                    .put("accountId", request.accountId)
+                    .put("accountCurrency", request.accountCurrency)
+                    .put("kind", parsed.kind.name)
+                    .put("amount", parsed.amount)
+                    .put("currency", parsed.currencyCode)
+                    .put("merchant", parsed.label)
+                    .put("hasMerchant", parsed.merchant != null)
+                    .put("occurredAt", parsed.occurredAt.time)
+                    .put("feePercent", parsed.foreignFeePercent ?: JSONObject.NULL)
+                    .put("verified", request.isVerified)
+                    .put("statedOn", request.statedOn.time),
             )
         }
         preferences.edit().putString(KEY_DATA, array.toString()).apply()
@@ -67,5 +72,6 @@ class PendingTransactionQueue(context: Context) {
 
     companion object {
         private const val KEY_DATA = "pending"
+        private val lock = Any()
     }
 }

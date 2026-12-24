@@ -1,5 +1,7 @@
 package com.naveenapps.expensemanager.automation
 
+import com.naveenapps.expensemanager.core.banking.DefaultMerchantCategories
+import com.naveenapps.expensemanager.core.banking.ParsedTransactionKind
 import java.io.Reader
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -69,7 +71,7 @@ object AdcbCsvParser {
             val balance = if (balanceIndex >= 0 && balanceIndex < row.size) row[balanceIndex].toNullableMoney() else null
             val kind = classify(description, debit, credit)
             val merchant = extractMerchant(description)
-            val category = suggestCategory(description, merchant, kind)
+            val category = DefaultMerchantCategories.categoryFor(kind, merchant)
             val sourceId = stableSourceId(postedAt, reference, description, debit, credit)
             ParsedStatementRow(
                 sourceId = sourceId,
@@ -183,29 +185,6 @@ object AdcbCsvParser {
             .trim(' ', '.', ',')
             .take(90)
             .ifBlank { "Transaction" }
-    }
-
-    private fun suggestCategory(
-        description: String,
-        merchant: String,
-        kind: ParsedTransactionKind,
-    ): String {
-        val text = "$description $merchant".uppercase(Locale.ENGLISH)
-        if (kind == ParsedTransactionKind.REFUND) return "Refunds"
-        if (kind == ParsedTransactionKind.INCOME) {
-            return if (text.contains("SALARY")) "Salary" else "Gift"
-        }
-        if (kind == ParsedTransactionKind.TRANSFER_OUT) return "Transfers"
-        return when {
-            listOf("FEE", "CHARGES INCL VAT", "RELATIONSHIP").any(text::contains) -> "Bank Fees"
-            listOf("MCDONALD", "NOON FOOD", "TALABAT", "RESTAURANT", "CAFE", "COFFEE", "BURGER", "KFC", "PIZZA").any(text::contains) -> "Food"
-            listOf("LULU", "CARREFOUR", "HYPER", "HYPMK", "GROCERY", "SUPERMARKET", "AMAZON NOW", "NOON MINUT").any(text::contains) -> "Groceries"
-            listOf("CAREEM", "UBER", "TAXI", "ADNOC", "PETROL", "FUEL", "BUS", "METRO").any(text::contains) -> "Transportation"
-            listOf("BOOKING", "HOTEL", "EGYPTAIR", "AIR ARABIA", "ETIHAD", "FLIGHT", "TRIP.COM").any(text::contains) -> "Leisure"
-            listOf("PHARM", "CLINIC", "HOSPITAL", "HEALTH").any(text::contains) -> "Health"
-            listOf("GOOGLE", "NETFLIX", "SPOTIFY", "SUBSCRIPTION").any(text::contains) -> "Utilities"
-            else -> "Shopping"
-        }
     }
 
     private fun findMetadataAmount(rows: List<List<String>>, label: String): Double? {

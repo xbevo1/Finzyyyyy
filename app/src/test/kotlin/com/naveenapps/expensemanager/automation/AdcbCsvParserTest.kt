@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.automation
 
+import com.naveenapps.expensemanager.core.banking.ParsedTransactionKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
