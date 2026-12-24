@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.core.domain.usecase.transaction
 
+import com.naveenapps.expensemanager.core.model.inOneCurrency
 import com.naveenapps.expensemanager.core.common.utils.AppCoroutineDispatchers
 import com.naveenapps.expensemanager.core.domain.usecase.settings.currency.GetCurrencyUseCase
 import com.naveenapps.expensemanager.core.domain.usecase.settings.currency.GetFormattedAmountUseCase
@@ -26,11 +27,12 @@ class GetAverageDataUseCase(
             getCurrencyUseCase.invoke(),
             getDateRangeUseCase.invoke(),
             getTransactionWithFilterUseCase.invoke(),
-        ) { currency, dateRangeModel, transactions ->
+        ) { mainCurrency, dateRangeModel, allTransactions ->
+            val (currency, transactions) = allTransactions.orEmpty().inOneCurrency(mainCurrency)
             val incomeAmount =
-                transactions?.filter { it.type.isIncome() }?.sumOf { it.amount.amount } ?: 0.0
+                transactions.filter { it.type.isIncome() }.sumOf { it.amount.amount }
             val expenseAmount =
-                transactions?.filter { it.type.isExpense() }?.sumOf { it.amount.amount } ?: 0.0
+                transactions.filter { it.type.isExpense() }.sumOf { it.amount.amount }
 
             val ranges = dateRangeModel.dateRanges
 

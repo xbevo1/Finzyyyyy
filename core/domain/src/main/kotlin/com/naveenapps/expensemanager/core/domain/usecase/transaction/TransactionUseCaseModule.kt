@@ -23,8 +23,7 @@ val TransactionUseCaseModule = module {
         GetAmountStateUseCase(
             getCurrencyUseCase = get(),
             getFormattedAmountUseCase = get(),
-            getIncomeAmountUseCase = get(),
-            getExpenseAmountUseCase = get(),
+            getTransactionWithFilterUseCase = get(),
             dispatchers = get()
         )
     }

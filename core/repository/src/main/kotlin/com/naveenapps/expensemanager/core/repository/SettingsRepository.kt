@@ -38,6 +38,11 @@ interface SettingsRepository {
 
     suspend fun setDefaultIncomeCategory(categoryId: String): Resource<Boolean>
 
+    /** The bank picked during onboarding or in settings, or null when none was picked yet. */
+    fun getSelectedBank(): Flow<String?>
+
+    suspend fun setSelectedBank(bankId: String): Resource<Boolean>
+
     fun getHomeSummaryCompact(): Flow<Boolean>
 
     suspend fun setHomeSummaryCompact(compact: Boolean): Resource<Boolean>

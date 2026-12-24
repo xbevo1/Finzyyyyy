@@ -2,6 +2,7 @@ package com.naveenapps.expensemanager.core.model
 
 import androidx.compose.runtime.Stable
 import com.naveenapps.expensemanager.core.common.utils.getAmountTextColor
+import java.util.Date
 
 @Stable
 data class AccountUiModel(
@@ -12,7 +13,13 @@ data class AccountUiModel(
     val amountTextColor: Int,
     val type: AccountType = AccountType.REGULAR,
     val availableCreditLimit: Amount? = null,
-)
+    val balanceStatus: BalanceStatus = BalanceStatus.CONFIRMED,
+    val balanceConfirmedOn: Date? = null,
+) {
+    /** The balance as text, or a dash when no balance was ever stated. */
+    val balanceText: String?
+        get() = if (balanceStatus == BalanceStatus.UNKNOWN) "—" else amount.amountString
+}
 
 fun Account.toAccountUiModel(
     amount: Amount,
@@ -24,5 +31,7 @@ fun Account.toAccountUiModel(
     amount = amount,
     type = this.type,
     amountTextColor = this.amount.getAmountTextColor(),
-    availableCreditLimit = availableCreditLimit
+    availableCreditLimit = availableCreditLimit.takeIf { balanceStatus != BalanceStatus.UNKNOWN },
+    balanceStatus = balanceStatus,
+    balanceConfirmedOn = balanceConfirmedOn,
 )

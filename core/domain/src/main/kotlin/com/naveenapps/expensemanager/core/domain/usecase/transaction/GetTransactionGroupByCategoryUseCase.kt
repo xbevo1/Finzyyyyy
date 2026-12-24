@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.core.domain.usecase.transaction
 
+import com.naveenapps.expensemanager.core.model.inOneCurrency
 import com.naveenapps.expensemanager.core.common.utils.AppCoroutineDispatchers
 import com.naveenapps.expensemanager.core.domain.usecase.category.GetAllCategoryUseCase
 import com.naveenapps.expensemanager.core.domain.usecase.settings.currency.GetCurrencyUseCase
@@ -26,14 +27,14 @@ class GetTransactionGroupByCategoryUseCase(
         return combine(
             getCurrencyUseCase.invoke(),
             getTransactionWithFilterUseCase.invoke(),
-        ) { currency, transactions ->
+        ) { mainCurrency, allTransactions ->
+            val (currency, transactions) = allTransactions.orEmpty().inOneCurrency(mainCurrency)
 
             // Single pass: filter transfers, group by category, filter by type
             val byCategory = transactions
-                ?.filterNot { it.type.isTransfer() }
-                ?.groupBy { it.category }
-                ?.filterKeys { it.type == categoryType }
-                ?: emptyMap()
+                .filterNot { it.type.isTransfer() }
+                .groupBy { it.category }
+                .filterKeys { it.type == categoryType }
 
             // Compute per-category sums once; derive total from those — no double iteration
             val categoryAmounts = byCategory.mapValues { (_, txns) ->

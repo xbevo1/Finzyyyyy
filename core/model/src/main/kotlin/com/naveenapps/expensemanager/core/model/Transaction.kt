@@ -30,4 +30,8 @@ data class Transaction(
         Date(),
     ),
     var toAccount: Account? = null,
+    val merchant: String? = null,
+    val merchantKey: String? = null,
+    /** False when the generic parser read it and the user has not checked it yet. */
+    val isVerified: Boolean = true,
 )

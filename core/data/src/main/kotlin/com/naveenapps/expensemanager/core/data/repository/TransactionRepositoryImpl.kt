@@ -11,9 +11,6 @@ import com.naveenapps.expensemanager.core.database.entity.TransactionEntity
 import com.naveenapps.expensemanager.core.database.entity.TransactionRelation
 import com.naveenapps.expensemanager.core.model.Resource
 import com.naveenapps.expensemanager.core.model.Transaction
-import com.naveenapps.expensemanager.core.model.TransactionType
-import com.naveenapps.expensemanager.core.model.isIncome
-import com.naveenapps.expensemanager.core.model.isTransfer
 import com.naveenapps.expensemanager.core.repository.TransactionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -49,15 +46,7 @@ class TransactionRepositoryImpl(
     override suspend fun addTransaction(transaction: Transaction): Resource<Boolean> =
         withContext(dispatchers.io) {
             return@withContext try {
-                val response = transactionDao.insertTransaction(
-                    transaction.toEntityModel(),
-                    if (transaction.type == TransactionType.INCOME) {
-                        transaction.amount.amount
-                    } else {
-                        transaction.amount.amount * -1
-                    },
-                    transaction.type.isTransfer(),
-                )
+                val response = transactionDao.insertTransaction(transaction.toEntityModel())
                 Resource.Success(response != -1L)
             } catch (exception: Exception) {
                 Resource.Error(exception)
@@ -67,17 +56,8 @@ class TransactionRepositoryImpl(
     override suspend fun updateTransaction(transaction: Transaction): Resource<Boolean> =
         withContext(dispatchers.io) {
             return@withContext try {
-                val transactionEntity = transaction.toEntityModel()
-                transactionDao.removePreviousEnteredAmount(transactionEntity)
-                transactionDao.updateTransaction(
-                    transactionEntity,
-                    if (transaction.type.isIncome()) {
-                        transaction.amount.amount
-                    } else {
-                        transaction.amount.amount * -1
-                    },
-                    transaction.type.isTransfer(),
-                )
+                // Editing a record does not move money at the bank, so the balance is untouched.
+                transactionDao.update(transaction.toEntityModel())
                 Resource.Success(true)
             } catch (exception: Exception) {
                 Resource.Error(exception)
@@ -87,9 +67,7 @@ class TransactionRepositoryImpl(
     override suspend fun deleteTransaction(transaction: Transaction): Resource<Boolean> =
         withContext(dispatchers.io) {
             return@withContext try {
-                val transactionEntity = transaction.toEntityModel()
-                transactionDao.removePreviousEnteredAmount(transactionEntity)
-                val response = transactionDao.delete(transactionEntity)
+                val response = transactionDao.delete(transaction.toEntityModel())
                 Resource.Success(response != -1)
             } catch (exception: Exception) {
                 Resource.Error(exception)

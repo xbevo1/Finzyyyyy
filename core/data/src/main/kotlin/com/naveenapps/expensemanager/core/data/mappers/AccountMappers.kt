@@ -16,6 +16,11 @@ fun Account.toEntityModel(): AccountEntity {
         sequence = sequence,
         createdOn = createdOn,
         updatedOn = updatedOn,
+        bankId = bankId,
+        currencyCode = currencyCode,
+        accountNumberHint = accountNumberHint,
+        balanceConfirmedOn = balanceConfirmedOn,
+        isBalanceStale = isBalanceStale,
     )
 }
 
@@ -33,5 +38,10 @@ fun AccountEntity.toDomainModel(): Account {
         sequence = sequence,
         createdOn = createdOn,
         updatedOn = updatedOn,
+        bankId = bankId,
+        currencyCode = currencyCode,
+        accountNumberHint = accountNumberHint,
+        balanceConfirmedOn = balanceConfirmedOn,
+        isBalanceStale = isBalanceStale,
     )
 }

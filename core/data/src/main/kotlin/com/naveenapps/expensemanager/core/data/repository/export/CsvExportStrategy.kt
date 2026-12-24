@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.core.data.repository.export
 
+import com.naveenapps.expensemanager.core.model.summary
 import android.content.Context
 import android.util.Log
 import com.naveenapps.expensemanager.core.common.utils.toCapitalize
@@ -24,12 +25,6 @@ class CsvExportStrategy(context: Context) : BaseExportStrategy(context) {
                 val writer = CSVWriter(output.writer())
                 val data = mutableListOf<Array<String>>()
 
-                val totalIncome = transactions
-                    .filter { it.type == TransactionType.INCOME }
-                    .sumOf { it.amount.amount }
-                val totalExpense = transactions
-                    .filter { it.type == TransactionType.EXPENSE }
-                    .sumOf { it.amount.amount }
                 val now = Date()
 
                 data.add(
@@ -44,24 +39,15 @@ class CsvExportStrategy(context: Context) : BaseExportStrategy(context) {
                         transactions.size.toString()
                     )
                 )
-                data.add(
-                    arrayOf(
-                        context.getString(R.string.total_income),
-                        totalIncome.toTrimAmount()
-                    )
-                )
-                data.add(
-                    arrayOf(
-                        context.getString(R.string.total_expense),
-                        totalExpense.toTrimAmount()
-                    )
-                )
-                data.add(
-                    arrayOf(
-                        context.getString(R.string.net_balance),
-                        (totalIncome - totalExpense).toTrimAmount()
-                    )
-                )
+                transactions.exportTotals().forEach { totals ->
+                    listOf(
+                        R.string.total_income to totals.income,
+                        R.string.total_expense to totals.expense,
+                        R.string.net_balance to totals.net,
+                    ).forEach { (label, value) ->
+                        data.add(arrayOf(totals.label(context.getString(label)), value.toTrimAmount()))
+                    }
+                }
                 data.add(arrayOf())
 
                 data.add(
@@ -76,6 +62,7 @@ class CsvExportStrategy(context: Context) : BaseExportStrategy(context) {
                         context.getString(R.string.to_account),
                         context.getString(R.string.amount),
                         context.getString(R.string.notes),
+                        context.getString(R.string.currency),
                     )
                 )
 
@@ -96,7 +83,8 @@ class CsvExportStrategy(context: Context) : BaseExportStrategy(context) {
                             transaction.fromAccount.type.toCapitalize(),
                             transaction.toAccount?.name ?: "",
                             signedAmount.toTrimAmount(),
-                            transaction.notes,
+                            transaction.summary,
+                            transaction.fromAccount.currencyCode.orEmpty(),
                         )
                     )
                 }

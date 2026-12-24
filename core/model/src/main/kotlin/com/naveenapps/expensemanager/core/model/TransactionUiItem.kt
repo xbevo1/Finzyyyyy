@@ -26,13 +26,14 @@ data class TransactionUiItem(
     val toAccountName: String? = null,
     val toAccountIcon: StoredIcon? = null,
     val categoryTitleResId: Int? = null,
+    val isVerified: Boolean = true,
 )
 
 fun Transaction.toTransactionUIModel(amount: Amount): TransactionUiItem {
     return TransactionUiItem(
         this.id,
         amount,
-        this.notes,
+        this.summary,
         this.category.name,
         this.type,
         categoryIcon = this.category.storedIcon,
@@ -42,5 +43,6 @@ fun Transaction.toTransactionUIModel(amount: Amount): TransactionUiItem {
         toAccountName = this.toAccount?.name,
         toAccountIcon = this.toAccount?.storedIcon,
         categoryTitleResId = this.category.titleResId,
+        isVerified = this.isVerified,
     )
 }

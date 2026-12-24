@@ -3,13 +3,10 @@ package com.naveenapps.expensemanager.core.database.dao
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
-import androidx.room.Update
-import com.naveenapps.expensemanager.core.database.entity.AccountEntity
 import com.naveenapps.expensemanager.core.database.entity.TransactionEntity
 import com.naveenapps.expensemanager.core.database.entity.TransactionRelation
-import com.naveenapps.expensemanager.core.model.TransactionType
-import com.naveenapps.expensemanager.core.model.isTransfer
 import kotlinx.coroutines.flow.Flow
+import java.util.Date
 
 @Dao
 interface TransactionDao : BaseDao<TransactionEntity> {
@@ -53,104 +50,25 @@ interface TransactionDao : BaseDao<TransactionEntity> {
         toDate: Long,
     ): Flow<List<TransactionRelation>?>
 
-    @Update
-    suspend fun updateAccount(accountEntity: AccountEntity)
-
-    @Query("SELECT * FROM account WHERE id = :id")
-    suspend fun findAccountById(id: String): AccountEntity?
+    /**
+     * Money moved at [on] without the bank stating a balance. The last known balance stays as it
+     * is and is only marked out of date: the app never works out a balance itself.
+     */
+    @Query(
+        """
+        UPDATE account SET is_balance_stale = 1
+        WHERE id = :accountId AND balance_confirmed_on IS NOT NULL AND balance_confirmed_on < :on
+        """,
+    )
+    suspend fun markBalanceStale(accountId: String, on: Date)
 
     @Transaction
-    suspend fun insertTransaction(
-        transactionEntity: TransactionEntity,
-        amountToDetect: Double,
-        isTransfer: Boolean,
-    ): Long {
+    suspend fun insertTransaction(transactionEntity: TransactionEntity): Long {
         val id = insert(transactionEntity)
         if (id != -1L) {
-            val accountEntity = findAccountById(transactionEntity.fromAccountId)
-            if (accountEntity != null) {
-                updateAccount(
-                    accountEntity.copy(
-                        amount = accountEntity.amount + amountToDetect,
-                    ),
-                )
-            }
-            if (isTransfer && transactionEntity.toAccountId?.isNotBlank() == true) {
-                val toAccountEntity = findAccountById(
-                    transactionEntity.toAccountId!!,
-                )
-                if (toAccountEntity != null) {
-                    updateAccount(
-                        toAccountEntity.copy(
-                            amount = toAccountEntity.amount + (amountToDetect * -1),
-                        ),
-                    )
-                }
-            }
+            markBalanceStale(transactionEntity.fromAccountId, transactionEntity.createdOn)
+            transactionEntity.toAccountId?.let { markBalanceStale(it, transactionEntity.createdOn) }
         }
         return id
-    }
-
-    suspend fun removePreviousEnteredAmount(transactionEntity: TransactionEntity) {
-        val previousTransaction = findById(transactionEntity.id)
-
-        if (previousTransaction != null) {
-            val previousAmountToDetect = if (previousTransaction.type == TransactionType.INCOME) {
-                previousTransaction.amount * -1
-            } else {
-                previousTransaction.amount
-            }
-            val previousSelectedFromAccount = findAccountById(previousTransaction.fromAccountId)
-            if (previousSelectedFromAccount != null) {
-                updateAccount(
-                    previousSelectedFromAccount.copy(
-                        amount = previousSelectedFromAccount.amount + previousAmountToDetect,
-                    ),
-                )
-            }
-
-            if (previousTransaction.type.isTransfer() && previousTransaction.toAccountId?.isNotBlank() == true) {
-                val toAccountEntity = findAccountById(
-                    previousTransaction.toAccountId!!,
-                )
-                if (toAccountEntity != null) {
-                    updateAccount(
-                        toAccountEntity.copy(
-                            amount = toAccountEntity.amount + (previousAmountToDetect * -1),
-                        ),
-                    )
-                }
-            }
-        }
-    }
-
-    @Transaction
-    suspend fun updateTransaction(
-        transactionEntity: TransactionEntity,
-        amountToDetect: Double,
-        isTransfer: Boolean,
-    ) {
-        update(transactionEntity)
-
-        val accountEntity = findAccountById(transactionEntity.fromAccountId)
-        if (accountEntity != null) {
-            updateAccount(
-                accountEntity.copy(
-                    amount = accountEntity.amount + amountToDetect,
-                ),
-            )
-        }
-        if (isTransfer && transactionEntity.toAccountId?.isNotBlank() == true) {
-            val toAccountEntity = findAccountById(
-                transactionEntity.toAccountId!!,
-            )
-            if (toAccountEntity != null) {
-                updateAccount(
-                    toAccountEntity.copy(
-                        amount = toAccountEntity.amount + (amountToDetect * -1),
-                    ),
-                )
-            }
-        }
     }
 }

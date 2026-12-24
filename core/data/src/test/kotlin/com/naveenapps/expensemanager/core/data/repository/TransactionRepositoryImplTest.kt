@@ -164,13 +164,9 @@ class TransactionRepositoryImplTest : BaseCoroutineTest() {
         Truth.assertThat(transaction.fromAccountId).isEqualTo(addedTransaction.fromAccountId)
         Truth.assertThat(transaction.notes).isEqualTo(addedTransaction.notes)
         Truth.assertThat(transaction.fromAccount).isNotNull()
-        Truth.assertThat(transaction.fromAccount.amount).isEqualTo(
-            when (addedTransaction.type) {
-                TransactionType.INCOME -> (addedTransaction.amount.amount)
-                TransactionType.EXPENSE -> (addedTransaction.amount.amount * -1)
-                else -> (addedTransaction.amount.amount)
-            },
-        )
+        // Only the bank or the user states a balance; saving a transaction never calculates one.
+        Truth.assertThat(transaction.fromAccount.amount).isEqualTo(0.0)
+        Truth.assertThat(transaction.fromAccount.balanceConfirmedOn).isNull()
         if (addedTransaction.type == TransactionType.TRANSFER) {
             Truth.assertThat(transaction.toAccountId).isEqualTo(addedTransaction.toAccountId)
             Truth.assertThat(transaction.toAccount).isNotNull()

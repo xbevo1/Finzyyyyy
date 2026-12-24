@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.core.domain.usecase.transaction
 
+import com.naveenapps.expensemanager.core.model.inOneCurrency
 import com.naveenapps.expensemanager.core.common.utils.AppCoroutineDispatchers
 import com.naveenapps.expensemanager.core.common.utils.toCompleteDate
 import com.naveenapps.expensemanager.core.common.utils.toCompleteDateWithDate
@@ -40,11 +41,12 @@ class GetChartDataUseCase(
             getDateRangeUseCase.invoke(),
             getCurrencyUseCase.invoke(),
             getTransactionWithFilterUseCase.invoke(),
-        ) { dateRangeModel, currency, transactions ->
+        ) { dateRangeModel, mainCurrency, allTransactions ->
 
-            if (transactions.isNullOrEmpty()) {
+            if (allTransactions.isNullOrEmpty()) {
                 return@combine AnalysisData(emptyList(), null)
             }
+            val (currency, transactions) = allTransactions.inOneCurrency(mainCurrency)
 
             val isAllTime = dateRangeModel.type == DateRangeType.ALL
 

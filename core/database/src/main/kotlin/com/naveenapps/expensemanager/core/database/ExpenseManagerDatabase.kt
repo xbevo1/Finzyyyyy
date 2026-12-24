@@ -4,14 +4,19 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.naveenapps.expensemanager.core.database.dao.AccountDao
+import com.naveenapps.expensemanager.core.database.dao.BankCaptureDao
 import com.naveenapps.expensemanager.core.database.dao.BudgetDao
+import com.naveenapps.expensemanager.core.database.dao.MerchantRuleDao
 import com.naveenapps.expensemanager.core.database.dao.CategoryDao
 import com.naveenapps.expensemanager.core.database.dao.TransactionDao
 import com.naveenapps.expensemanager.core.database.entity.AccountEntity
 import com.naveenapps.expensemanager.core.database.entity.BudgetAccountEntity
 import com.naveenapps.expensemanager.core.database.entity.BudgetCategoryEntity
 import com.naveenapps.expensemanager.core.database.entity.BudgetEntity
+import com.naveenapps.expensemanager.core.database.entity.CapturedAlertEntity
 import com.naveenapps.expensemanager.core.database.entity.CategoryEntity
+import com.naveenapps.expensemanager.core.database.entity.MerchantRuleEntity
+import com.naveenapps.expensemanager.core.database.entity.UnmatchedNotificationEntity
 import com.naveenapps.expensemanager.core.database.entity.TransactionEntity
 import com.naveenapps.expensemanager.core.database.utils.AccountTypeConverter
 import com.naveenapps.expensemanager.core.database.utils.CategoryTypeConverter
@@ -29,8 +34,11 @@ import com.naveenapps.expensemanager.core.database.utils.TransactionTypeConverte
         BudgetEntity::class,
         BudgetCategoryEntity::class,
         BudgetAccountEntity::class,
+        MerchantRuleEntity::class,
+        CapturedAlertEntity::class,
+        UnmatchedNotificationEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(
@@ -48,4 +56,8 @@ abstract class ExpenseManagerDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
 
     abstract fun budgetDao(): BudgetDao
+
+    abstract fun merchantRuleDao(): MerchantRuleDao
+
+    abstract fun bankCaptureDao(): BankCaptureDao
 }

@@ -16,6 +16,9 @@ fun Transaction.toEntityModel(): TransactionEntity {
         imagePath = imagePath,
         createdOn = createdOn,
         updatedOn = updatedOn,
+        merchant = merchant,
+        merchantKey = merchantKey,
+        isVerified = isVerified,
     )
 }
 
@@ -31,5 +34,8 @@ fun TransactionEntity.toDomainModel(): Transaction {
         imagePath = imagePath,
         createdOn = createdOn,
         updatedOn = updatedOn,
+        merchant = merchant,
+        merchantKey = merchantKey,
+        isVerified = isVerified,
     )
 }

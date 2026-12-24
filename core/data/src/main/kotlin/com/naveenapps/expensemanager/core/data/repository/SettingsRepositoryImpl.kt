@@ -92,6 +92,14 @@ class SettingsRepositoryImpl(
             return@withContext Resource.Success(true)
         }
 
+    override fun getSelectedBank(): Flow<String?> = dataStore.getSelectedBank()
+
+    override suspend fun setSelectedBank(bankId: String): Resource<Boolean> =
+        withContext(dispatchers.io) {
+            dataStore.setSelectedBank(bankId)
+            return@withContext Resource.Success(true)
+        }
+
     override fun getHomeSummaryCompact(): Flow<Boolean> {
         return dataStore.getHomeSummaryCompact()
     }

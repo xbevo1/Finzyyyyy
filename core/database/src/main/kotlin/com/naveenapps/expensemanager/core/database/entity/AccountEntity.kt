@@ -29,4 +29,17 @@ data class AccountEntity(
     val createdOn: Date,
     @ColumnInfo(name = "updated_on")
     val updatedOn: Date,
+    @ColumnInfo(name = "bank_id", defaultValue = "NULL")
+    val bankId: String? = null,
+    @ColumnInfo(name = "currency_code", defaultValue = "NULL")
+    val currencyCode: String? = null,
+    /** Trailing digits the bank prints, used to tell two accounts at one bank apart. */
+    @ColumnInfo(name = "account_number_hint", defaultValue = "NULL")
+    val accountNumberHint: String? = null,
+    /** When [amount] was last stated by the bank or typed by the user. Null when it never was. */
+    @ColumnInfo(name = "balance_confirmed_on", defaultValue = "NULL")
+    val balanceConfirmedOn: Date? = null,
+    /** True when money moved after [balanceConfirmedOn] without a new balance. */
+    @ColumnInfo(name = "is_balance_stale", defaultValue = "0")
+    val isBalanceStale: Boolean = false,
 )

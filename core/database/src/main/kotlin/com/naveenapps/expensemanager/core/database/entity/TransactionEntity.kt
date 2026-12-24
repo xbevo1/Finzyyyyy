@@ -55,4 +55,12 @@ data class TransactionEntity(
     var updatedOn: Date,
     @ColumnInfo(name = "to_account_id")
     var toAccountId: String?,
+    @ColumnInfo(name = "merchant", defaultValue = "NULL")
+    val merchant: String? = null,
+    /** Normalised [merchant], used to match category rules. */
+    @ColumnInfo(name = "merchant_key", defaultValue = "NULL")
+    val merchantKey: String? = null,
+    /** False when the generic parser read it and the user has not checked it. */
+    @ColumnInfo(name = "is_verified", defaultValue = "1")
+    val isVerified: Boolean = true,
 )

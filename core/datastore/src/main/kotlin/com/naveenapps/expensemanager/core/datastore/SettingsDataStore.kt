@@ -80,6 +80,14 @@ class SettingsDataStore(private val dataStore: DataStore<Preferences>) {
         preferences[KEY_DEFAULT_INCOME_CATEGORY]
     }
 
+    suspend fun setSelectedBank(bankId: String) = dataStore.edit { preferences ->
+        preferences[KEY_SELECTED_BANK] = bankId
+    }
+
+    fun getSelectedBank(): Flow<String?> = dataStore.data.map { preferences ->
+        preferences[KEY_SELECTED_BANK]
+    }
+
     suspend fun setHomeSummaryCompact(compact: Boolean) = dataStore.edit { preferences ->
         preferences[KEY_HOME_SUMMARY_COMPACT] = compact
     }
@@ -107,6 +115,7 @@ class SettingsDataStore(private val dataStore: DataStore<Preferences>) {
         private val KEY_DEFAULT_ACCOUNT = stringPreferencesKey("default_account")
         private val KEY_DEFAULT_EXPENSE_CATEGORY = stringPreferencesKey("default_expense_category")
         private val KEY_DEFAULT_INCOME_CATEGORY = stringPreferencesKey("default_income_category")
+        private val KEY_SELECTED_BANK = stringPreferencesKey("selected_bank")
         private val KEY_HOME_SUMMARY_COMPACT = booleanPreferencesKey("home_summary_compact")
         private val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
     }

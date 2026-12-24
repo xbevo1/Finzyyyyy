@@ -2,7 +2,9 @@ package com.naveenapps.expensemanager.core.data.di
 
 import com.naveenapps.expensemanager.core.data.repository.AccountRepositoryImpl
 import com.naveenapps.expensemanager.core.data.repository.AnalyticsRepositoryImpl
+import com.naveenapps.expensemanager.core.data.repository.BankCaptureRepositoryImpl
 import com.naveenapps.expensemanager.core.data.repository.BudgetRepositoryImpl
+import com.naveenapps.expensemanager.core.data.repository.MerchantRuleRepositoryImpl
 import com.naveenapps.expensemanager.core.data.repository.CategoryRepositoryImpl
 import com.naveenapps.expensemanager.core.data.repository.CountryRepositoryImpl
 import com.naveenapps.expensemanager.core.data.repository.CurrencyRepositoryImpl
@@ -23,7 +25,9 @@ import com.naveenapps.expensemanager.core.data.repository.TransactionRepositoryI
 import com.naveenapps.expensemanager.core.data.repository.VersionCheckerRepositoryImpl
 import com.naveenapps.expensemanager.core.repository.AccountRepository
 import com.naveenapps.expensemanager.core.repository.AnalyticsRepository
+import com.naveenapps.expensemanager.core.repository.BankCaptureRepository
 import com.naveenapps.expensemanager.core.repository.BudgetRepository
+import com.naveenapps.expensemanager.core.repository.MerchantRuleRepository
 import com.naveenapps.expensemanager.core.repository.CategoryRepository
 import com.naveenapps.expensemanager.core.repository.CountryRepository
 import com.naveenapps.expensemanager.core.repository.CurrencyRepository
@@ -108,7 +112,8 @@ val RepositoryModule = module {
             strategies = listOf(
                 CsvExportStrategy(context = androidContext()),
                 PdfExportStrategy(context = androidContext()),
-            )
+            ),
+            currencyRepository = get(),
         )
     }
     single<ReminderTimeRepository> {
@@ -136,6 +141,12 @@ val RepositoryModule = module {
             categoryDao = get(),
             dispatchers = get()
         )
+    }
+    single<MerchantRuleRepository> {
+        MerchantRuleRepositoryImpl(merchantRuleDao = get(), dispatchers = get())
+    }
+    single<BankCaptureRepository> {
+        BankCaptureRepositoryImpl(bankCaptureDao = get(), dispatchers = get())
     }
     single<CategoryRepository> {
         CategoryRepositoryImpl(

@@ -49,4 +49,5 @@
     <string name="category_salary">Salary</string>
     <string name="category_gift">Gift</string>
     <string name="category_coupons">Coupons</string>
+    <string name="currency">Currency</string>
 </resources>

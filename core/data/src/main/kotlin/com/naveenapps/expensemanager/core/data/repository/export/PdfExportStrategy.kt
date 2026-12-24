@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.core.data.repository.export
 
+import com.naveenapps.expensemanager.core.model.summary
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -89,6 +90,7 @@ class PdfExportStrategy(context: Context) : BaseExportStrategy(context) {
             context.getString(R.string.notes),
         )
 
+        val totals = transactions.exportTotals()
         val rowHeight = 18f
         val headerRowHeight = 22f
 
@@ -134,8 +136,12 @@ class PdfExportStrategy(context: Context) : BaseExportStrategy(context) {
                 transaction.fromAccount.name,
                 transaction.fromAccount.type.toCapitalize(),
                 transaction.toAccount?.name ?: "",
-                signedAmount.toTrimAmount(),
-                transaction.notes,
+                if (totals.size > 1) {
+                    "${signedAmount.toTrimAmount()} ${transaction.fromAccount.currencyCode.orEmpty()}"
+                } else {
+                    signedAmount.toTrimAmount()
+                },
+                transaction.summary,
             )
             var x = margin + 4f
             cells.forEachIndexed { i, cell ->
@@ -161,10 +167,6 @@ class PdfExportStrategy(context: Context) : BaseExportStrategy(context) {
             )
         }
 
-        val totalIncome =
-            transactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount.amount }
-        val totalExpense =
-            transactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount.amount }
         val now = Date()
 
         val document = PdfDocument()
@@ -192,12 +194,11 @@ class PdfExportStrategy(context: Context) : BaseExportStrategy(context) {
             "${now.toCompleteDate()} ${now.toTimeAndMinutes()}"
         )
         summaryRow(context.getString(R.string.total_transactions), transactions.size.toString())
-        summaryRow(context.getString(R.string.total_income), totalIncome.toTrimAmount())
-        summaryRow(context.getString(R.string.total_expense), totalExpense.toTrimAmount())
-        summaryRow(
-            context.getString(R.string.net_balance),
-            (totalIncome - totalExpense).toTrimAmount()
-        )
+        totals.forEach {
+            summaryRow(it.label(context.getString(R.string.total_income)), it.income.toTrimAmount())
+            summaryRow(it.label(context.getString(R.string.total_expense)), it.expense.toTrimAmount())
+            summaryRow(it.label(context.getString(R.string.net_balance)), it.net.toTrimAmount())
+        }
 
         y += 4f
         canvas.drawLine(margin, y, margin + contentWidth, y, dividerPaint)

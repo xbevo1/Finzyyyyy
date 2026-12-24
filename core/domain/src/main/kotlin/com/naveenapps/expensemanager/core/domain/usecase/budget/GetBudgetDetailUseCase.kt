@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.core.domain.usecase.budget
 
+import com.naveenapps.expensemanager.core.model.inOneCurrency
 import com.naveenapps.expensemanager.core.domain.usecase.settings.currency.GetCurrencyUseCase
 import com.naveenapps.expensemanager.core.domain.usecase.settings.currency.GetFormattedAmountUseCase
 import com.naveenapps.expensemanager.core.domain.usecase.transaction.GetTransactionWithFilterUseCase
@@ -32,9 +33,8 @@ class GetBudgetDetailUseCase(
                         }
 
                         is Resource.Success -> {
-                            transaction.data.filter {
-                                it.type.isExpense()
-                            }
+                            transaction.data.filter { it.type.isExpense() }.inOneCurrency(currency)
+                                .takeIf { it.currency == currency }?.transactions.orEmpty()
                         }
                     }
                 val transactionAmount = budgetTransactions?.sumOf { it.amount.amount } ?: 0.0

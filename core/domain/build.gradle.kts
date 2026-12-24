@@ -9,6 +9,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:banking"))
     implementation(project(":core:common"))
     implementation(project(":core:model"))
     implementation(project(":core:repository"))

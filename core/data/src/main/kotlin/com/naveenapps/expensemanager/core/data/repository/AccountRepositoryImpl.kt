@@ -50,7 +50,7 @@ class AccountRepositoryImpl(
     override suspend fun updateAccount(account: Account): Resource<Boolean> =
         withContext(dispatchers.io) {
             return@withContext try {
-                accountDao.update(account.toEntityModel())
+                accountDao.updateKeepingNewerBalance(account.toEntityModel())
                 Resource.Success(true)
             } catch (exception: Exception) {
                 Resource.Error(exception)
@@ -60,7 +60,7 @@ class AccountRepositoryImpl(
     override suspend fun updateAllAccount(accounts: List<Account>): Resource<Boolean> =
         withContext(dispatchers.io) {
             return@withContext try {
-                accountDao.updateAll(accounts.map { it.toEntityModel() })
+                accountDao.updateSequences(accounts.map { it.toEntityModel() })
                 Resource.Success(true)
             } catch (exception: Exception) {
                 Resource.Error(exception)

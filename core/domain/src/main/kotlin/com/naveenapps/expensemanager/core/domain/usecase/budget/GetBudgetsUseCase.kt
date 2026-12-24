@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.core.domain.usecase.budget
 
+import com.naveenapps.expensemanager.core.model.inOneCurrency
 import androidx.compose.runtime.Stable
 import com.naveenapps.expensemanager.core.common.R
 import com.naveenapps.expensemanager.core.common.utils.AppCoroutineDispatchers
@@ -39,7 +40,8 @@ class GetBudgetsUseCase(
             budgets.map { budget ->
                 val transactions = when (val response = getBudgetTransactionsUseCase.invoke(budget)) {
                     is Resource.Error -> null
-                    is Resource.Success -> response.data.filter { it.type.isExpense() }
+                    is Resource.Success -> response.data.filter { it.type.isExpense() }.inOneCurrency(currency)
+                        .takeIf { it.currency == currency }?.transactions.orEmpty()
                 }
                 val transactionAmount = transactions?.sumOf { it.amount.amount } ?: 0.0
                 val percent = (transactionAmount / budget.amount).toFloat() * 100
