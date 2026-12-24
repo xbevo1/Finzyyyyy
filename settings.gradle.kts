@@ -21,6 +21,7 @@ rootProject.name = "Finzy"
 include(":app")
 include(":macrobenchmark")
 
+include(":core:banking")
 include(":core:common")
 include(":core:data")
 include(":core:database")
