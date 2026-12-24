@@ -109,6 +109,9 @@ class TransactionCreateViewModel(
     // Non-null only when editing an existing transaction.
     private var editingTransaction: Transaction? = null
 
+    // True after "create new" is tapped in the category picker, so the new one gets selected.
+    private var selectNextNewCategory = false
+
     init {
         observeAccountsAndCurrency(getCurrencyUseCase, getAllAccountsUseCase)
         observeCategories(getAllCategoryUseCase)
@@ -130,12 +133,17 @@ class TransactionCreateViewModel(
             val selectedAccount = mappedAccounts.find { it.id == defaultAccountId }
                 ?: mappedAccounts.firstOrNull()
                 ?: defaultAccount
+            // This runs again whenever any account changes, for example when an alert arrives
+            // while the form is open. Refresh the chosen accounts, never replace the choice.
+            val keepSelection = syncState.value.isAccountSyncCompleted
+            fun refreshed(current: AccountUiModel) =
+                mappedAccounts.find { keepSelection && it.id == current.id } ?: selectedAccount
             _state.update {
                 it.copy(
                     currency = currency,
                     accounts = mappedAccounts,
-                    selectedFromAccount = selectedAccount,
-                    selectedToAccount = selectedAccount,
+                    selectedFromAccount = refreshed(it.selectedFromAccount),
+                    selectedToAccount = refreshed(it.selectedToAccount),
                 )
             }
             syncState.update { it.copy(isAccountSyncCompleted = true) }
@@ -159,12 +167,22 @@ class TransactionCreateViewModel(
             }
             val matchedCategory = filteredCategories.find { it.id == preferredCategoryId }
 
-            _state.update {
-                it.copy(
+            // Keep the chosen category when the list changes. Falling back to the default here
+            // silently recategorised a transaction that was open for editing.
+            val keepSelection = syncState.value.isCategorySyncCompleted
+            _state.update { current ->
+                val knownIds = current.categories.mapTo(HashSet()) { it.id }
+                val created = filteredCategories.singleOrNull { it.id !in knownIds }
+                    ?.takeIf { selectNextNewCategory && knownIds.isNotEmpty() }
+                if (created != null) selectNextNewCategory = false
+                current.copy(
                     transactionType = type,
                     categories = filteredCategories,
-                    selectedCategory = matchedCategory ?: filteredCategories.firstOrNull()
-                    ?: defaultCategory,
+                    selectedCategory = created
+                        ?: filteredCategories.find { keepSelection && it.id == current.selectedCategory.id }
+                        ?: matchedCategory
+                        ?: filteredCategories.firstOrNull()
+                        ?: defaultCategory,
                 )
             }
             syncState.update { it.copy(isCategorySyncCompleted = true) }
@@ -329,6 +347,7 @@ class TransactionCreateViewModel(
     }
 
     private fun openCategoryCreate() {
+        selectNextNewCategory = true
         appComposeNavigator.navigate(ExpenseManagerScreens.CategoryCreate(null))
     }
 
@@ -365,10 +384,9 @@ class TransactionCreateViewModel(
                 )
             }
 
-            TransactionCreateAction.ShowCategorySelection -> _state.update {
-                it.copy(
-                    showCategorySelection = true
-                )
+            TransactionCreateAction.ShowCategorySelection -> {
+                selectNextNewCategory = false
+                _state.update { it.copy(showCategorySelection = true) }
             }
 
             TransactionCreateAction.DismissCategorySelection -> _state.update {

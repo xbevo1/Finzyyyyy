@@ -30,6 +30,15 @@ import kotlinx.coroutines.flow.flowOf
 import org.junit.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import com.naveenapps.expensemanager.core.model.Resource
+import com.naveenapps.expensemanager.core.navigation.ExpenseManagerArgsNames
+import com.naveenapps.expensemanager.core.testing.FAKE_ACCOUNT
+import com.naveenapps.expensemanager.core.testing.FAKE_SECOND_ACCOUNT
+import com.naveenapps.expensemanager.core.testing.FAKE_INCOME_TRANSACTION
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.mockito.kotlin.any
 import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -287,6 +296,80 @@ class TransactionCreateViewModelTest : BaseCoroutineTest() {
         val result = viewModel.buildTransactionFromState(buildState(), amountValue = 100.0)
 
         assertThat(result.imagePath).isEmpty()
+    }
+
+    // endregion
+
+    // region selection survives list updates
+
+    private val salary = fakeCategory.copy(id = "salary", name = "Salary", type = CategoryType.INCOME)
+    private val gift = fakeCategory.copy(id = "gift", name = "Gift", type = CategoryType.INCOME)
+    private val categoryFlow = MutableStateFlow(listOf(fakeCategory, salary, gift))
+    private val accountFlow = MutableStateFlow(listOf(FAKE_ACCOUNT, FAKE_SECOND_ACCOUNT))
+
+    private suspend fun editingViewModel(transaction: Transaction): TransactionCreateViewModel {
+        whenever(getAllCategoryUseCase.invoke()).thenReturn(categoryFlow)
+        whenever(getAllAccountsUseCase.invoke()).thenReturn(accountFlow)
+        whenever(getFormattedAmountUseCase.invoke(any(), any())).thenReturn(Amount(0.0, "0"))
+        whenever(numberFormatRepository.formatForEditing(any<Double>())).thenReturn("10.00")
+        whenever(findTransactionByIdUseCase.invoke(transaction.id)).thenReturn(Resource.Success(transaction))
+        return TransactionCreateViewModel(
+            savedStateHandle = SavedStateHandle(mapOf(ExpenseManagerArgsNames.ID to transaction.id)),
+            getCurrencyUseCase = getCurrencyUseCase,
+            getAllAccountsUseCase = getAllAccountsUseCase,
+            getAllCategoryUseCase = getAllCategoryUseCase,
+            getDefaultCurrencyUseCase = getDefaultCurrencyUseCase,
+            getFormattedAmountUseCase = getFormattedAmountUseCase,
+            findTransactionByIdUseCase = findTransactionByIdUseCase,
+            addTransactionUseCase = addTransactionUseCase,
+            updateTransactionUseCase = updateTransactionUseCase,
+            deleteTransactionUseCase = deleteTransactionUseCase,
+            settingsRepository = settingsRepository,
+            appComposeNavigator = appComposeNavigator,
+            numberFormatRepository = numberFormatRepository,
+        )
+    }
+
+    @Test
+    fun `editing an income transaction keeps its own category`() = runTest {
+        val editing = editingViewModel(
+            FAKE_INCOME_TRANSACTION.copy(categoryId = gift.id, category = gift, fromAccount = FAKE_ACCOUNT),
+        )
+        runCurrent()
+
+        assertThat(editing.state.value.selectedCategory.id).isEqualTo(gift.id)
+    }
+
+    @Test
+    fun `an account update while editing keeps the chosen account and category`() = runTest {
+        val editing = editingViewModel(
+            FAKE_INCOME_TRANSACTION.copy(
+                categoryId = gift.id,
+                category = gift,
+                fromAccountId = FAKE_SECOND_ACCOUNT.id,
+                fromAccount = FAKE_SECOND_ACCOUNT,
+            ),
+        )
+        runCurrent()
+        accountFlow.value = listOf(FAKE_ACCOUNT.copy(name = "Changed"), FAKE_SECOND_ACCOUNT)
+        categoryFlow.value = categoryFlow.value + fakeCategory.copy(id = "new-income", type = CategoryType.INCOME)
+        runCurrent()
+
+        assertThat(editing.state.value.selectedFromAccount.id).isEqualTo(FAKE_SECOND_ACCOUNT.id)
+        assertThat(editing.state.value.selectedCategory.id).isEqualTo(gift.id)
+    }
+
+    @Test
+    fun `a category created from the picker is selected`() = runTest {
+        val editing = editingViewModel(
+            FAKE_INCOME_TRANSACTION.copy(categoryId = gift.id, category = gift, fromAccount = FAKE_ACCOUNT),
+        )
+        runCurrent()
+        editing.processAction(TransactionCreateAction.OpenCategoryCreate(null))
+        categoryFlow.value = categoryFlow.value + fakeCategory.copy(id = "created", type = CategoryType.INCOME)
+        runCurrent()
+
+        assertThat(editing.state.value.selectedCategory.id).isEqualTo("created")
     }
 
     // endregion
