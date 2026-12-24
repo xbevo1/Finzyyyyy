@@ -18,12 +18,13 @@ Those items were removed or replaced in this privacy build.
 ## Current notification access
 
 - The manifest does not request `READ_SMS` or `RECEIVE_SMS`.
-- The notification listener accepts only the two official ADCB application package names plus Google Messages and Samsung Messages.
-- Messages-app notifications are accepted only when the visible sender name contains `ADCB`.
+- Android gives a notification listener every notification. Finzy keeps only bank messages and messages that are clearly about money, and discards the rest immediately.
+- Each bank parser lists the bank's app packages and sender names. Chat and email notifications are ignored.
 - The listener reads only notification content already displayed by Android. It does not query the SMS inbox.
-- OTP, verification, promotion, and balance-only messages are rejected.
-- Matching notifications are reduced to type, amount, currency, merchant, date, and optional foreign fee.
-- Raw notification text, available balances, account numbers, and card numbers are not stored.
+- One-time codes are discarded and never stored.
+- Matching notifications are reduced to type, amount, currency, merchant, date, balance, the visible last digits of the account number, and optional foreign fee. A one-way hash of the text is kept to recognise repeated alerts.
+- The raw text of a message about money that no parser could read is stored on the device so the user can review it. At most 200 are kept, and the text is erased when the user dismisses it.
+- Balances and account digits are stored on the device only.
 - A malformed notification is isolated so it cannot terminate the listener's processing scope.
 
 ## Statement import
@@ -37,9 +38,9 @@ Those items were removed or replaced in this privacy build.
 
 The only automatic network code is `CurrencyRateClient`.
 
-- AED transactions require no network request.
+- Transactions in the account's own currency require no network request.
 - USD to AED uses the fixed 3.6725 rate locally.
-- Other currencies request a public historical currency table using only the source currency and calendar date.
+- Other currencies request a public historical currency table using only the source currency code and calendar date.
 - No amount, merchant, notification, statement, account, card, user, advertising ID, or device identifier is included.
 - HTTPS is required and cleartext traffic is disabled.
 - The response is cached locally.

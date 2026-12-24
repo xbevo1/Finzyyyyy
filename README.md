@@ -2,7 +2,7 @@
 
 Finzy is a privacy-focused Android expense manager based on the Apache-2.0 Expense Manager project by Naveen Kumar Kuppan.
 
-This build adds local ADCB notification tracking and exact ADCB CSV statement import while removing telemetry, remote configuration, automatic update checks, direct SMS access, and cloud database backup.
+This build adds local bank notification tracking (a dedicated ADCB parser plus basic support for other banks), balances taken from bank messages, learned merchant categories, and exact ADCB CSV statement import while removing telemetry, remote configuration, automatic update checks, direct SMS access, and cloud database backup.
 
 ## Privacy defaults
 

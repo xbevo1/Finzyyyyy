@@ -16,8 +16,9 @@ Validated behavior:
 - foreign fee percentage -> parsed separately
 - refund notice saying credit will arrive later -> pending refund, not added to the balance yet
 - later matching credit -> completed refund income
-- available-balance values ignored
-- OTP and balance-only alerts rejected
+- available balance -> stored as the account balance; a message without one keeps the last balance and marks it out of date
+- balance-only alerts update the balance and create no transaction
+- one-time codes rejected
 
 ## ADCB CSV parser
 
@@ -47,6 +48,8 @@ Outgoing transfers are imported as expenses in the `Transfers` category so the b
 - all 223 XML files parsed successfully
 - source archive and supplied CSV are not copied into the final project
 
-## Build limitation
+## Automated tests
 
-The complete Android application could not be compiled in this container because the Android SDK and Gradle 8.13 distribution are not installed, and the environment cannot download them. The pure Kotlin notification and ADCB CSV parsers compiled and executed successfully. The first Android Studio build remains the decisive integration test.
+Run `./gradlew :core:banking:test testDebugUnitTest` with JDK 21. The tests cover the parsers, duplicate detection, account matching, balances, learned categories, the upgrade of an existing database to version 6, and alerts passing through the full capture pipeline.
+
+They do not cover how the screens look, or real notifications on a phone. Check those with the steps in `BUILD_AND_TEST.md`.
