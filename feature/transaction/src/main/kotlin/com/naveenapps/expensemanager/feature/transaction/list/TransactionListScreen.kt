@@ -237,6 +237,7 @@ private fun TransactionGroupCard(
                     date = item.date,
                     notes = item.notes,
                     transactionType = item.transactionType,
+                    isVerified = item.isVerified,
                     fromAccountName = item.fromAccountName,
                     fromAccountIcon = item.fromAccountIcon.name,
                     fromAccountColor = item.fromAccountIcon.backgroundColor,

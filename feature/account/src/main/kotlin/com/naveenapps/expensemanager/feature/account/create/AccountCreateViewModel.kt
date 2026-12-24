@@ -1,5 +1,11 @@
 package com.naveenapps.expensemanager.feature.account.create
 
+import java.util.Locale
+import com.naveenapps.expensemanager.core.model.forCode
+import com.naveenapps.expensemanager.core.model.currency
+import com.naveenapps.expensemanager.core.model.balanceStatus
+import com.naveenapps.expensemanager.core.model.BalanceStatus
+import com.naveenapps.expensemanager.core.banking.BankParsers
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -81,14 +87,25 @@ class AccountCreateViewModel(
             totalAmount = "",
             showDeleteButton = false,
             showDeleteDialog = false,
+            bankId = TextFieldValue(value = null, onValueChange = this::setBank),
+            currencyCode = TextFieldValue(value = "", onValueChange = this::setCurrencyCode),
+            accountNumberHint = TextFieldValue(value = "", onValueChange = this::setAccountNumberHint),
         )
     )
     val state = _state.asStateFlow()
 
     private var account: Account? = null
 
+    // The app's main currency, used until this account has its own.
+    private var mainCurrency: Currency = getDefaultCurrencyUseCase.invoke()
+
+    // The balance text as it was loaded, to tell a typed balance from an untouched one.
+    private var loadedBalance = ""
+
     init {
-        getCurrencyUseCase.invoke().onEach { currency ->
+        getCurrencyUseCase.invoke().onEach { main ->
+            mainCurrency = main
+            val currency = main.forCode(_state.value.currencyCode.value)
 
             val totalAmount =
                 getTotalAmount(getCreditAmount().toString(), _state.value.amount.value)
@@ -124,8 +141,14 @@ class AccountCreateViewModel(
 
         this.account?.let { accountItem ->
 
-            val totalAmount =
-                getTotalAmount(getCreditAmount().toString(), _state.value.amount.value)
+            val currency = accountItem.currency(mainCurrency)
+            loadedBalance = if (accountItem.balanceStatus == BalanceStatus.UNKNOWN) {
+                ""
+            } else {
+                numberFormatRepository.formatForEditing(accountItem.amount)
+            }
+            val totalAmount = accountItem.amount +
+                if (accountItem.type == AccountType.CREDIT) accountItem.creditLimit else 0.0
 
             _state.update {
                 it.copy(
@@ -134,13 +157,20 @@ class AccountCreateViewModel(
                     color = it.color.copy(value = accountItem.storedIcon.backgroundColor),
                     icon = it.icon.copy(value = accountItem.storedIcon.name),
                     amount = it.amount.copy(
-                        value = numberFormatRepository.formatForEditing(accountItem.amount)
+                        value = loadedBalance
                     ),
                     creditLimit = it.creditLimit.copy(
                         value = numberFormatRepository.formatForEditing(accountItem.creditLimit)
                     ),
-                    totalAmount = getAmountValue(totalAmount, _state.value.currency).amountString
-                        ?: "",
+                    currency = currency,
+                    bankId = it.bankId.copy(value = accountItem.bankId),
+                    currencyCode = it.currencyCode.copy(value = accountItem.currencyCode.orEmpty()),
+                    accountNumberHint = it.accountNumberHint.copy(value = accountItem.accountNumberHint.orEmpty()),
+                    totalAmount = if (loadedBalance.isBlank()) {
+                        ""
+                    } else {
+                        getAmountValue(totalAmount, currency).amountString ?: ""
+                    },
                     totalAmountBackgroundColor = getBalanceBackgroundColor(totalAmount),
                     showDeleteButton = true
                 )
@@ -196,8 +226,15 @@ class AccountCreateViewModel(
             isError = true
         }
 
-        if (currentBalance.isBlank() || numberFormatRepository.parseToDouble(currentBalance) == null) {
-            _state.update { it.copy(name = it.amount.copy(valueError = true)) }
+        // A blank balance means "not known yet"; the next bank message fills it in.
+        if (currentBalance.isNotBlank() && numberFormatRepository.parseToDouble(currentBalance) == null) {
+            _state.update { it.copy(amount = it.amount.copy(valueError = true)) }
+            isError = true
+        }
+
+        val currencyCode = state.value.currencyCode.value
+        if (currencyCode.isNotBlank() && !isCurrencyCode(currencyCode)) {
+            _state.update { it.copy(currencyCode = it.currencyCode.copy(valueError = true)) }
             isError = true
         }
 
@@ -205,7 +242,7 @@ class AccountCreateViewModel(
                 creditLimit
             ) == null)
         ) {
-            _state.update { it.copy(name = it.creditLimit.copy(valueError = true)) }
+            _state.update { it.copy(creditLimit = it.creditLimit.copy(valueError = true)) }
             isError = true
         }
 
@@ -213,6 +250,9 @@ class AccountCreateViewModel(
             return
         }
 
+        val existing = account
+        val isBalanceTyped = currentBalance != loadedBalance
+        val now = Calendar.getInstance().time
         val account = Account(
             id = account?.id ?: UUID.randomUUID().toString(),
             name = name,
@@ -221,15 +261,29 @@ class AccountCreateViewModel(
                 name = icon,
                 backgroundColor = color,
             ),
-            amount = numberFormatRepository.parseToDouble(currentBalance) ?: 0.0,
+            // An untouched balance keeps its exact value and age. A typed one is confirmed by the user.
+            amount = if (existing != null && !isBalanceTyped) {
+                existing.amount
+            } else {
+                numberFormatRepository.parseToDouble(currentBalance) ?: 0.0
+            },
             creditLimit = if (accountType == AccountType.CREDIT) {
                 numberFormatRepository.parseToDouble(creditLimit) ?: 0.0
             } else {
                 0.0
             },
-            createdOn = Calendar.getInstance().time,
-            updatedOn = Calendar.getInstance().time,
-            sequence = account?.sequence ?: Int.MAX_VALUE
+            createdOn = existing?.createdOn ?: now,
+            updatedOn = now,
+            sequence = existing?.sequence ?: Int.MAX_VALUE,
+            bankId = state.value.bankId.value,
+            currencyCode = currencyCode.ifBlank { null },
+            accountNumberHint = state.value.accountNumberHint.value.ifBlank { null },
+            balanceConfirmedOn = when {
+                !isBalanceTyped -> existing?.balanceConfirmedOn
+                currentBalance.isBlank() -> null
+                else -> now
+            },
+            isBalanceStale = !isBalanceTyped && existing?.isBalanceStale == true,
         )
 
         viewModelScope.launch {
@@ -267,15 +321,48 @@ class AccountCreateViewModel(
         _state.update { it.copy(name = it.name.copy(value = name, valueError = name.isBlank())) }
     }
 
+    private fun setBank(bankId: String?) {
+        _state.update { it.copy(bankId = it.bankId.copy(value = bankId)) }
+        val homeCurrency = BankParsers.find(bankId)?.homeCurrency ?: return
+        if (_state.value.currencyCode.value.isBlank()) setCurrencyCode(homeCurrency)
+    }
+
+    private fun setAccountNumberHint(digits: String) {
+        _state.update {
+            it.copy(accountNumberHint = it.accountNumberHint.copy(value = digits.filter(Char::isDigit).takeLast(4)))
+        }
+    }
+
+    private fun setCurrencyCode(text: String) {
+        val code = text.filter { it in 'a'..'z' || it in 'A'..'Z' }.take(3).uppercase(Locale.ROOT)
+        val currency = mainCurrency.forCode(code.takeIf(::isCurrencyCode))
+        _state.update {
+            it.copy(
+                currencyCode = it.currencyCode.copy(
+                    value = code,
+                    valueError = code.length == 3 && !isCurrencyCode(code),
+                ),
+                currency = currency,
+            )
+        }
+        setAmount(_state.value.amount.value)
+    }
+
+    private fun isCurrencyCode(code: String) =
+        code.length == 3 && runCatching { java.util.Currency.getInstance(code) }.isSuccess
+
     private fun setAmount(amount: String) {
 
         val totalAmount = (numberFormatRepository.parseToDouble(amount) ?: 0.0) + getCreditAmount()
 
         _state.update {
             it.copy(
-                amount = it.amount.copy(value = amount, valueError = amount.isBlank()),
+                amount = it.amount.copy(
+                    value = amount,
+                    valueError = amount.isNotBlank() && numberFormatRepository.parseToDouble(amount) == null,
+                ),
                 totalAmountBackgroundColor = getBalanceBackgroundColor(totalAmount),
-                totalAmount = getAmountValue(totalAmount).amountString ?: ""
+                totalAmount = if (amount.isBlank()) "" else getAmountValue(totalAmount).amountString ?: ""
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.feature.account.selection
 
+import com.naveenapps.expensemanager.core.model.currency
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naveenapps.expensemanager.core.domain.usecase.account.GetAllAccountsUseCase
@@ -38,12 +39,12 @@ class AccountSelectionViewModel(
                 it.toAccountUiModel(
                     getFormattedAmountUseCase.invoke(
                         it.amount,
-                        currency,
+                        it.currency(currency),
                     ),
                     if (it.type == AccountType.CREDIT) {
                         getFormattedAmountUseCase.invoke(
                             it.getAvailableCreditLimit(),
-                            currency
+                            it.currency(currency)
                         )
                     } else {
                         null
@@ -56,12 +57,12 @@ class AccountSelectionViewModel(
                     it.toAccountUiModel(
                         getFormattedAmountUseCase.invoke(
                             it.amount,
-                            currency,
+                            it.currency(currency),
                         ),
                         if (it.type == AccountType.CREDIT) {
                             getFormattedAmountUseCase.invoke(
                                 it.getAvailableCreditLimit(),
-                                currency
+                                it.currency(currency)
                             )
                         } else {
                             null

@@ -24,4 +24,5 @@
     <string name="change">Change</string>
     <string name="add_new">Add New</string>
     <string name="no_account_available">No accounts available\\nTap + button to create your first account</string>
+    <string name="net_result">Income minus expenses</string>
 </resources>

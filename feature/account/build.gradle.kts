@@ -17,6 +17,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:banking"))
 
     implementation(project(":core:settings"))
 

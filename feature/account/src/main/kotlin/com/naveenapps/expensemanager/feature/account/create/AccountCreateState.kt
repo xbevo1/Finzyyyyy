@@ -17,4 +17,7 @@ data class AccountCreateState(
     @DrawableRes val totalAmountBackgroundColor: Int,
     val showDeleteButton: Boolean,
     val showDeleteDialog: Boolean,
+    val bankId: TextFieldValue<String?> = TextFieldValue(value = null, onValueChange = null),
+    val currencyCode: TextFieldValue<String> = TextFieldValue(value = "", onValueChange = null),
+    val accountNumberHint: TextFieldValue<String> = TextFieldValue(value = "", onValueChange = null),
 )

@@ -1,5 +1,8 @@
 package com.naveenapps.expensemanager.feature.transaction.create
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -97,6 +100,31 @@ private fun TransactionCreateScreenContent(
     onAction: (TransactionCreateAction) -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+
+    state.pastUpdateOffer?.let { offer ->
+        AlertDialog(
+            onDismissRequest = { onAction.invoke(TransactionCreateAction.KeepPastTransactions) },
+            title = { Text(stringResource(R.string.category_remembered)) },
+            text = {
+                val category = offer.category.titleResId?.let { stringResource(it) } ?: offer.category.name
+                Text(
+                    pluralStringResource(
+                        R.plurals.update_past_transactions, offer.count, offer.count, offer.merchantName, category,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onAction.invoke(TransactionCreateAction.UpdatePastTransactions) }) {
+                    Text(stringResource(R.string.update_past))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onAction.invoke(TransactionCreateAction.KeepPastTransactions) }) {
+                    Text(stringResource(R.string.keep_past))
+                }
+            },
+        )
+    }
 
     if (state.showDeleteDialog) {
         DeleteDialogItem(
@@ -345,6 +373,16 @@ private fun TransactionCreateContent(
                         )
                     }
 
+                    if (state.transactionType != TransactionType.TRANSFER) {
+                        OutlinedTextField(
+                            modifier = Modifier.fillMaxWidth(),
+                            value = state.merchant.value,
+                            singleLine = true,
+                            label = { Text(text = stringResource(id = R.string.merchant)) },
+                            onValueChange = { state.merchant.onValueChange?.invoke(it) },
+                        )
+                    }
+
                     OutlinedTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = state.notes.value,
@@ -412,7 +450,7 @@ private fun TransactionCreateContent(
                 name = state.selectedFromAccount.name,
                 icon = state.selectedFromAccount.storedIcon.name,
                 iconBackgroundColor = state.selectedFromAccount.storedIcon.backgroundColor,
-                amount = state.selectedFromAccount.amount.amountString,
+                amount = state.selectedFromAccount.balanceText,
                 amountTextColor = state.selectedFromAccount.amountTextColor,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
@@ -438,7 +476,7 @@ private fun TransactionCreateContent(
                     name = state.selectedToAccount.name,
                     icon = state.selectedToAccount.storedIcon.name,
                     iconBackgroundColor = state.selectedToAccount.storedIcon.backgroundColor,
-                    amount = state.selectedToAccount.amount.amountString,
+                    amount = state.selectedToAccount.balanceText,
                     amountTextColor = state.selectedToAccount.amountTextColor,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {

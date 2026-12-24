@@ -1,5 +1,7 @@
 package com.naveenapps.expensemanager.feature.category.details
 
+import com.naveenapps.expensemanager.core.model.currency
+import com.naveenapps.expensemanager.core.model.inOneCurrency
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -42,33 +44,36 @@ class CategoryDetailViewModel(
                 getCurrencyUseCase.invoke(),
                 findCategoryByIdFlowUseCase.invoke(it),
                 getTransactionWithFilterUseCase.invoke(),
-            ) { currency, category, transactions ->
-                if (category != null && transactions?.isNotEmpty() == true) {
+            ) { mainCurrency, category, allTransactions ->
+                val (currency, transactions) = allTransactions.orEmpty().inOneCurrency(mainCurrency)
+                if (category != null && !allTransactions.isNullOrEmpty()) {
                     val filterTransaction = transactions.filter { transaction ->
                         transaction.type.ordinal == category.type.ordinal
                     }
 
                     val totalSpent = filterTransaction.sumOf { it.amount.amount }
 
-                    val categoryTransaction = filterTransaction
+                    val categoryAmount = filterTransaction
                         .filter { it.categoryId == category.id }
+                        .sumOf { it.amount.amount }
+
+                    // The list shows every currency; only the total is limited to one.
+                    val categoryTransaction = allTransactions
+                        .filter { it.type.ordinal == category.type.ordinal && it.categoryId == category.id }
                         .map { transaction ->
                             transaction.toTransactionUIModel(
                                 getFormattedAmountUseCase.invoke(
                                     transaction.amount.amount,
-                                    currency,
+                                    transaction.currency(mainCurrency),
                                 ),
                             )
                         }
-
-                    val categoryAmount = categoryTransaction.sumOf { it.amount.amount }
-
 
                     _state.update {
                         it.copy(
                             categoryTransaction = CategoryTransaction(
                                 category = category,
-                                percent = (categoryAmount / totalSpent).toFloat() * 100,
+                                percent = if (totalSpent > 0.0) (categoryAmount / totalSpent).toFloat() * 100 else 0f,
                                 amount = getFormattedAmountUseCase.invoke(
                                     amount = categoryAmount,
                                     currency = currency,

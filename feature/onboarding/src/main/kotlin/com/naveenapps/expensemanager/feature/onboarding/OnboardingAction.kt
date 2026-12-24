@@ -9,6 +9,8 @@ sealed class OnboardingAction {
 
     data class AccountCreate(val account: AccountUiModel?) : OnboardingAction()
 
+    data class SelectBank(val bankId: String) : OnboardingAction()
+
     data object ShowCurrencySelection : OnboardingAction()
 
     data object DismissCurrencySelection : OnboardingAction()

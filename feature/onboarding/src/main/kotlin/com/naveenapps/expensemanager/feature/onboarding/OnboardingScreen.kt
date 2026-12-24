@@ -1,5 +1,7 @@
 package com.naveenapps.expensemanager.feature.onboarding
 
+import com.naveenapps.expensemanager.core.designsystem.ui.components.DropdownField
+import com.naveenapps.expensemanager.core.banking.BankParsers
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -245,7 +247,26 @@ private fun OnboardingContentView(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Step 2: Accounts
+            // Step 2: Bank
+            StepSection(title = stringResource(id = R.string.select_your_bank)) {
+                DropdownField(
+                    label = stringResource(id = R.string.bank),
+                    selected = BankParsers.find(state.selectedBankId)?.displayName.orEmpty(),
+                    options = BankParsers.selectable.map { it.displayName },
+                    onSelected = { onAction.invoke(OnboardingAction.SelectBank(BankParsers.selectable[it].id)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = stringResource(id = R.string.select_your_bank_message),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Step 3: Accounts
             StepSection(
                 title = stringResource(id = com.naveenapps.expensemanager.feature.account.R.string.accounts),
             ) {
@@ -273,7 +294,7 @@ private fun OnboardingContentView(
                             name = account.name,
                             icon = account.storedIcon.name,
                             iconBackgroundColor = account.storedIcon.backgroundColor,
-                            amount = account.amount.amountString,
+                            amount = account.balanceText,
                             amountTextColor = account.amountTextColor,
                             modifier = Modifier,
                             shape = shape

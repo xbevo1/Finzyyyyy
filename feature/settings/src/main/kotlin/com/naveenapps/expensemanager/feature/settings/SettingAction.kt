@@ -30,6 +30,8 @@ sealed class SettingAction {
     // Defaults section (moved here from AdvancedSettingAction)
     data class SelectAccount(val account: Account) : SettingAction()
 
+    data class SelectBank(val bankId: String) : SettingAction()
+
     data class SelectExpenseCategory(val category: Category) : SettingAction()
 
     data class SelectIncomeCategory(val category: Category) : SettingAction()

@@ -45,4 +45,13 @@
     <string name="create_account">Create Account</string>
     <string name="account_type">Account Type</string>
     <string name="balance">Balance</string>
+    <string name="balance_as_of">Balance on %s</string>
+    <string name="balance_stale">Balance on %s, may be out of date</string>
+    <string name="balance_unconfirmed">Not confirmed by your bank</string>
+    <string name="balance_unknown">No balance received yet</string>
+    <string name="bank">Bank</string>
+    <string name="no_bank">No bank (cash or other)</string>
+    <string name="account_currency">Currency code (for example AED)</string>
+    <string name="account_currency_error">Enter a valid 3-letter currency code</string>
+    <string name="account_number_hint">Last 4 digits (optional)</string>
 </resources>

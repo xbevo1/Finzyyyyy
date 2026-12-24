@@ -10,6 +10,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:banking"))
     implementation(project(":core:settings"))
 
     implementation(project(":feature:category"))

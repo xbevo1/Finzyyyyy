@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.feature.account.list
 
+import com.naveenapps.expensemanager.feature.account.selection.balanceNote
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -211,8 +212,12 @@ private fun AccountListScreenContent(
                         name = account.name,
                         icon = account.storedIcon.name,
                         iconBackgroundColor = account.storedIcon.backgroundColor,
-                        amount = account.amount.amountString,
-                        subtitle = account.availableCreditLimit?.amountString,
+                        amount = account.balanceText,
+                        subtitle = listOfNotNull(
+                            account.availableCreditLimit?.amountString
+                                ?.let { stringResource(R.string.available_limit, it) },
+                            balanceNote(account),
+                        ).filter(String::isNotBlank).joinToString("\n"),
                         amountTextColor = account.amountTextColor,
                         shape = AppCardViewDefaults.cardShape(index, state.accounts),
                         trailingContent = {
@@ -234,6 +239,7 @@ fun DashBoardAccountItem(
     availableCreditLimit: String?,
     amountTextColor: Color,
     modifier: Modifier = Modifier,
+    balanceNote: String = "",
     onItemClick: (() -> Unit) = {}
 ) {
     val context = LocalContext.current
@@ -294,6 +300,14 @@ fun DashBoardAccountItem(
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+
+            Text(
+                text = balanceNote.ifBlank { " " },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.basicMarquee(),
             )
 
             Spacer(Modifier.height(4.dp))

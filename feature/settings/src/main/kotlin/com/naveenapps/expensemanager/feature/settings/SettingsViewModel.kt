@@ -67,6 +67,10 @@ class SettingsViewModel(
             _state.update { it.copy(isCompactSummary = compact) }
         }.launchIn(viewModelScope)
 
+        settingsRepository.getSelectedBank().onEach { bankId ->
+            _state.update { it.copy(selectedBankId = bankId) }
+        }.launchIn(viewModelScope)
+
         settingsRepository.isAppLockEnabled().onEach { enabled ->
             _state.update { it.copy(isAppLockEnabled = enabled) }
         }.launchIn(viewModelScope)
@@ -196,6 +200,10 @@ class SettingsViewModel(
             }
 
             is SettingAction.SelectAccount -> changeDefaultAccount(action.account)
+
+            is SettingAction.SelectBank -> {
+                viewModelScope.launch { settingsRepository.setSelectedBank(action.bankId) }
+            }
 
             is SettingAction.SelectExpenseCategory -> changeSelectedExpenseCategory(action.category)
 

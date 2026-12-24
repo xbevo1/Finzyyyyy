@@ -20,6 +20,7 @@ val TransactionViewModelModule = module {
             updateTransactionUseCase = get(),
             deleteTransactionUseCase = get(),
             settingsRepository = get(),
+            merchantRuleRepository = get(),
             appComposeNavigator = get(),
             numberFormatRepository = get(),
         )

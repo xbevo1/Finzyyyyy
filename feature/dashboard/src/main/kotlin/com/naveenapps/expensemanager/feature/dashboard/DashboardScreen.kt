@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.feature.dashboard
 
+import com.naveenapps.expensemanager.feature.account.selection.balanceNote
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -181,9 +182,10 @@ private fun DashboardScreenContent(
                                     .wrapContentWidth(),
                                 name = it.name,
                                 icon = it.storedIcon.name,
-                                amount = it.amount.amountString ?: "",
+                                amount = it.balanceText.orEmpty(),
                                 availableCreditLimit = it.availableCreditLimit?.amountString
                                     ?: "",
+                                balanceNote = balanceNote(it),
                                 amountTextColor = colorResource(id = it.amountTextColor),
                                 onItemClick = {
                                     onAction.invoke(DashboardAction.OpenAccountEdit(it))
@@ -352,6 +354,7 @@ private fun DashboardScreenContent(
                         date = transaction.date,
                         notes = transaction.notes,
                         transactionType = transaction.transactionType,
+                        isVerified = transaction.isVerified,
                         fromAccountName = transaction.fromAccountName,
                         fromAccountIcon = transaction.fromAccountIcon.name,
                         fromAccountColor = transaction.fromAccountIcon.backgroundColor,

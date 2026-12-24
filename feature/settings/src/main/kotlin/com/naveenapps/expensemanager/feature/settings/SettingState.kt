@@ -22,6 +22,7 @@ data class SettingState(
     val selectedExpenseCategory: Category? = null,
     val incomeCategories: List<Category> = emptyList(),
     val selectedIncomeCategory: Category? = null,
+    val selectedBankId: String? = null,
     val isCompactSummary: Boolean = false,
     // Security section
     val isAppLockEnabled: Boolean = false,

@@ -1,5 +1,9 @@
 package com.naveenapps.expensemanager.feature.transaction.create
 
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.never
+import com.naveenapps.expensemanager.core.repository.MerchantRuleRepository
+import com.naveenapps.expensemanager.core.banking.MerchantNormalizer
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.naveenapps.expensemanager.core.domain.usecase.account.GetAllAccountsUseCase
@@ -57,6 +61,7 @@ class TransactionCreateViewModelTest : BaseCoroutineTest() {
     private val appComposeNavigator: AppComposeNavigator = mock()
     private val numberFormatRepository: NumberFormatRepository = mock()
 
+    private val merchantRuleRepository: MerchantRuleRepository = mock()
     private lateinit var viewModel: TransactionCreateViewModel
 
     private val fakeCurrency = Currency(symbol = "$", name = "USD")
@@ -110,6 +115,7 @@ class TransactionCreateViewModelTest : BaseCoroutineTest() {
             updateTransactionUseCase = updateTransactionUseCase,
             deleteTransactionUseCase = deleteTransactionUseCase,
             settingsRepository = settingsRepository,
+            merchantRuleRepository = merchantRuleRepository,
             appComposeNavigator = appComposeNavigator,
             numberFormatRepository = numberFormatRepository,
         )
@@ -325,6 +331,7 @@ class TransactionCreateViewModelTest : BaseCoroutineTest() {
             updateTransactionUseCase = updateTransactionUseCase,
             deleteTransactionUseCase = deleteTransactionUseCase,
             settingsRepository = settingsRepository,
+            merchantRuleRepository = merchantRuleRepository,
             appComposeNavigator = appComposeNavigator,
             numberFormatRepository = numberFormatRepository,
         )
@@ -370,6 +377,66 @@ class TransactionCreateViewModelTest : BaseCoroutineTest() {
         runCurrent()
 
         assertThat(editing.state.value.selectedCategory.id).isEqualTo("created")
+    }
+
+    // endregion
+
+    // region learning merchant categories
+
+    private val captured = FAKE_INCOME_TRANSACTION.copy(
+        categoryId = gift.id, category = gift, fromAccount = FAKE_ACCOUNT, merchant = "Acme LLC", merchantKey = "acme",
+    )
+
+    private suspend fun recategorise(pastCount: Int): TransactionCreateViewModel {
+        val editing = editingViewModel(captured)
+        whenever(numberFormatRepository.parseToDouble(any())).thenReturn(10.0)
+        whenever(updateTransactionUseCase.invoke(any())).thenReturn(Resource.Success(true))
+        whenever(merchantRuleRepository.countInOtherCategories(any(), any(), any())).thenReturn(pastCount)
+        return editing
+    }
+
+    @Test
+    fun `changing the category saves a rule and offers to update past transactions`() = runTest {
+        val editing = recategorise(pastCount = 3)
+        runCurrent()
+        editing.processAction(TransactionCreateAction.SelectCategory(salary))
+        editing.processAction(TransactionCreateAction.Save)
+        runCurrent()
+
+        val key = MerchantNormalizer.key("Acme LLC")!!
+        verify(merchantRuleRepository).saveRule(key, "Acme LLC", TransactionType.INCOME, salary.id)
+        assertThat(editing.state.value.pastUpdateOffer?.count).isEqualTo(3)
+        verify(appComposeNavigator, never()).popBackStack()
+
+        editing.processAction(TransactionCreateAction.UpdatePastTransactions)
+        runCurrent()
+        verify(merchantRuleRepository).moveAllToCategory(key, TransactionType.INCOME, salary.id)
+        verify(appComposeNavigator).popBackStack()
+    }
+
+    @Test
+    fun `declining leaves past transactions alone`() = runTest {
+        val editing = recategorise(pastCount = 3)
+        runCurrent()
+        editing.processAction(TransactionCreateAction.SelectCategory(salary))
+        editing.processAction(TransactionCreateAction.Save)
+        runCurrent()
+        editing.processAction(TransactionCreateAction.KeepPastTransactions)
+        runCurrent()
+
+        verify(merchantRuleRepository, never()).moveAllToCategory(any(), any(), any())
+        verify(appComposeNavigator).popBackStack()
+    }
+
+    @Test
+    fun `saving without changing the category learns nothing`() = runTest {
+        val editing = recategorise(pastCount = 3)
+        runCurrent()
+        editing.processAction(TransactionCreateAction.Save)
+        runCurrent()
+
+        verify(merchantRuleRepository, never()).saveRule(any(), any(), any(), any())
+        verify(appComposeNavigator).popBackStack()
     }
 
     // endregion

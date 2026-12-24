@@ -1,5 +1,8 @@
 package com.naveenapps.expensemanager.feature.onboarding
 
+import kotlinx.coroutines.flow.onEach
+import com.naveenapps.expensemanager.core.repository.SettingsRepository
+import com.naveenapps.expensemanager.core.model.currency
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naveenapps.expensemanager.core.domain.usecase.account.GetAllAccountsUseCase
@@ -28,6 +31,7 @@ class OnboardingViewModel(
     private val saveCurrencyUseCase: SaveCurrencyUseCase,
     private val setOnboardingStatusUseCase: SetOnboardingStatusUseCase,
     private val getFormattedAmountUseCase: GetFormattedAmountUseCase,
+    private val settingsRepository: SettingsRepository,
     private val composeNavigator: AppComposeNavigator,
 ) : ViewModel() {
 
@@ -41,6 +45,10 @@ class OnboardingViewModel(
     val state = _state.asStateFlow()
 
     init {
+        settingsRepository.getSelectedBank().onEach { bankId ->
+            _state.update { it.copy(selectedBankId = bankId) }
+        }.launchIn(viewModelScope)
+
         viewModelScope.launch {
             if (getOnboardingStatusUseCase.invoke()) {
                 openHome()
@@ -54,7 +62,7 @@ class OnboardingViewModel(
                             currency = currency,
                             accounts = accounts.map {
                                 it.toAccountUiModel(
-                                    getFormattedAmountUseCase.invoke(it.amount, currency),
+                                    getFormattedAmountUseCase.invoke(it.amount, it.currency(currency)),
                                 )
                             },
                             showCurrencySelection = false
@@ -72,6 +80,10 @@ class OnboardingViewModel(
         }
     }
 
+    private fun selectBank(bankId: String) {
+        viewModelScope.launch { settingsRepository.setSelectedBank(bankId) }
+    }
+
     private fun openAccountCreateScreen(accountId: String?) {
         composeNavigator.navigate(ExpenseManagerScreens.AccountCreate(accountId))
     }
@@ -80,6 +92,7 @@ class OnboardingViewModel(
         when (action) {
             OnboardingAction.Next -> openHome()
             is OnboardingAction.AccountCreate -> openAccountCreateScreen(action.account?.id)
+            is OnboardingAction.SelectBank -> selectBank(action.bankId)
             OnboardingAction.DismissCurrencySelection -> {
                 dismissCurrencySelection()
             }

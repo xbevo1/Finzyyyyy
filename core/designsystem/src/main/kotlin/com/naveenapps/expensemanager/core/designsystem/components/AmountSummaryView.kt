@@ -139,7 +139,7 @@ fun AmountInfoWidget(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(id = R.string.total),
+                    text = stringResource(id = R.string.net_result),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.Medium,
                     ),
@@ -358,7 +358,7 @@ private fun CompactBalanceCell(
             .padding(10.dp),
     ) {
         Text(
-            text = stringResource(id = R.string.total),
+            text = stringResource(id = R.string.net_result),
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.Medium,
             ),

@@ -125,7 +125,7 @@ fun MultipleAccountSelectionScreen(
                     name = account.name,
                     icon = account.storedIcon.name,
                     iconBackgroundColor = account.storedIcon.backgroundColor,
-                    amount = account.amount.amountString,
+                    amount = account.balanceText,
                     amountTextColor = account.amountTextColor,
                     border = AccountItemDefaults.border(isSelected),
                     onClick = {

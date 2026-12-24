@@ -19,4 +19,7 @@
     <string name="track">Track</string>
     <string name="organize">Organize</string>
     <string name="grow">Grow</string>
+    <string name="select_your_bank">Select your bank</string>
+    <string name="bank">Bank</string>
+    <string name="select_your_bank_message">Finzy reads this bank\'s notifications on your phone. You can change it in settings.</string>
 </resources>

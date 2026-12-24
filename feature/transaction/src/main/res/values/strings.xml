@@ -58,4 +58,13 @@
     <string name="done">Done</string>
     <string name="backspace">Backspace</string>
     <string name="add_transaction">Add Transaction</string>
+    <string name="merchant">Merchant</string>
+    <string name="check_transaction">Please check</string>
+    <string name="category_remembered">Category remembered</string>
+    <plurals name="update_past_transactions">
+        <item quantity="one">New transactions from %2$s will use %3$s. Move %1$d past transaction there too?</item>
+        <item quantity="other">New transactions from %2$s will use %3$s. Move %1$d past transactions there too?</item>
+    </plurals>
+    <string name="update_past">Update past</string>
+    <string name="keep_past">Leave as they are</string>
 </resources>

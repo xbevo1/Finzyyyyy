@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.feature.transaction.list
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -75,6 +76,7 @@ fun TransactionItem(
     toAccountIcon: String? = null,
     toAccountColor: String? = null,
     transactionType: TransactionType = TransactionType.EXPENSE,
+    isVerified: Boolean = true,
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
@@ -210,6 +212,14 @@ fun TransactionItem(
                         accountColor = fromAccountColor,
                         accountName = fromAccountName,
                     )
+
+                    if (!isVerified) {
+                        Text(
+                            text = stringResource(id = com.naveenapps.expensemanager.feature.transaction.R.string.check_transaction),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
 
                     // ── Notes (if any) ──
                     if (!notes.isNullOrBlank()) {

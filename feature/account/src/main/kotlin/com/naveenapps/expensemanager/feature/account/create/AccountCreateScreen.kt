@@ -1,5 +1,8 @@
 package com.naveenapps.expensemanager.feature.account.create
 
+import androidx.compose.ui.text.input.KeyboardType
+import com.naveenapps.expensemanager.core.designsystem.ui.components.DropdownField
+import com.naveenapps.expensemanager.core.banking.BankParsers
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -142,6 +145,9 @@ private fun AccountCreateScaffoldView(
             creditLimit = state.creditLimit,
             totalAmount = state.totalAmount,
             totalAmountBackgroundColor = state.totalAmountBackgroundColor,
+            bankId = state.bankId,
+            currencyCode = state.currencyCode,
+            accountNumberHint = state.accountNumberHint,
         )
     }
 }
@@ -157,6 +163,9 @@ private fun AccountCreateScreen(
     creditLimit: TextFieldValue<String>,
     totalAmount: String,
     totalAmountBackgroundColor: Int,
+    bankId: TextFieldValue<String?>,
+    currencyCode: TextFieldValue<String>,
+    accountNumberHint: TextFieldValue<String>,
 ) {
     Column(
         modifier = modifier.padding(horizontal = 16.dp),
@@ -196,6 +205,36 @@ private fun AccountCreateScreen(
                         errorMessage = stringResource(id = R.string.account_name_error),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     )
+                    val bankIds = listOf(null) + BankParsers.selectable.map { it.id }
+                    val noBank = stringResource(id = R.string.no_bank)
+                    DropdownField(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = stringResource(id = R.string.bank),
+                        selected = BankParsers.find(bankId.value)?.displayName ?: noBank,
+                        options = bankIds.map { BankParsers.find(it)?.displayName ?: noBank },
+                        onSelected = { bankId.onValueChange?.invoke(bankIds[it]) },
+                    )
+                    StringTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        value = currencyCode.value,
+                        isError = currencyCode.valueError,
+                        onValueChange = currencyCode.onValueChange,
+                        label = R.string.account_currency,
+                        errorMessage = stringResource(id = R.string.account_currency_error),
+                    )
+                    if (bankId.value != null) {
+                        StringTextField(
+                            modifier = Modifier.fillMaxWidth(),
+                            value = accountNumberHint.value,
+                            isError = false,
+                            onValueChange = accountNumberHint.onValueChange,
+                            label = R.string.account_number_hint,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Next,
+                            ),
+                        )
+                    }
                     BalanceSectionContent(
                         amount = amount,
                         type = type,

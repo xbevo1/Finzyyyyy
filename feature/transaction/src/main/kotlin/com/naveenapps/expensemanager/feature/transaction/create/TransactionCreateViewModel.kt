@@ -1,5 +1,8 @@
 package com.naveenapps.expensemanager.feature.transaction.create
 
+import com.naveenapps.expensemanager.core.repository.MerchantRuleRepository
+import com.naveenapps.expensemanager.core.model.currency
+import com.naveenapps.expensemanager.core.banking.MerchantNormalizer
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -59,6 +62,7 @@ class TransactionCreateViewModel(
     private val updateTransactionUseCase: UpdateTransactionUseCase,
     private val deleteTransactionUseCase: DeleteTransactionUseCase,
     private val settingsRepository: SettingsRepository,
+    private val merchantRuleRepository: MerchantRuleRepository,
     private val appComposeNavigator: AppComposeNavigator,
     private val numberFormatRepository: NumberFormatRepository,
 ) : ViewModel() {
@@ -85,6 +89,11 @@ class TransactionCreateViewModel(
                 value = "",
                 valueError = false,
                 onValueChange = this::setNotes
+            ),
+            merchant = TextFieldValue(
+                value = "",
+                valueError = false,
+                onValueChange = this::setMerchant
             ),
             dateTime = Date(),
             transactionType = TransactionType.EXPENSE,
@@ -216,18 +225,19 @@ class TransactionCreateViewModel(
                         transactionType = transaction.type,
                         dateTime = transaction.createdOn,
                         notes = current.notes.copy(value = transaction.notes),
+                        merchant = current.merchant.copy(value = transaction.merchant.orEmpty()),
                         selectedCategory = transaction.category,
                         selectedFromAccount = transaction.fromAccount.toAccountUiModel(
                             getFormattedAmountUseCase.invoke(
                                 transaction.fromAccount.amount,
-                                current.currency
+                                transaction.fromAccount.currency(current.currency)
                             ),
                         ),
                         selectedToAccount = transaction.toAccount?.let { toAccount ->
                             toAccount.toAccountUiModel(
                                 getFormattedAmountUseCase.invoke(
                                     toAccount.amount,
-                                    current.currency
+                                    toAccount.currency(current.currency)
                                 ),
                             )
                         } ?: defaultAccount,
@@ -264,6 +274,7 @@ class TransactionCreateViewModel(
         state: TransactionCreateState,
         amountValue: Double
     ): Transaction {
+        val merchant = state.merchant.value.trim().ifBlank { null }
         return Transaction(
             id = editingTransaction?.id ?: UUID.randomUUID().toString(),
             notes = state.notes.value,
@@ -275,6 +286,10 @@ class TransactionCreateViewModel(
             imagePath = "",
             createdOn = state.dateTime,
             updatedOn = Calendar.getInstance().time,
+            merchant = merchant,
+            merchantKey = MerchantNormalizer.key(merchant),
+            // Saving the form means the user has checked it.
+            isVerified = true,
         )
     }
 
@@ -286,8 +301,32 @@ class TransactionCreateViewModel(
                 addTransactionUseCase.invoke(transaction)
             }
             if (response is Resource.Success) {
-                closePage()
+                val offer = learnCategory(transaction)
+                if (offer == null) closePage() else _state.update { it.copy(pastUpdateOffer = offer) }
             }
+        }
+    }
+
+    /** Remembers a changed category for the merchant, and offers to update its past transactions. */
+    private suspend fun learnCategory(saved: Transaction): PastUpdateOffer? {
+        val original = editingTransaction ?: return null
+        val key = saved.merchantKey ?: return null
+        if (saved.type.isTransfer() || saved.categoryId == original.categoryId) return null
+        val name = saved.merchant.orEmpty()
+        merchantRuleRepository.saveRule(key, name, saved.type, saved.categoryId)
+        val count = merchantRuleRepository.countInOtherCategories(key, saved.type, saved.categoryId)
+        if (count == 0) return null
+        return PastUpdateOffer(key, name, saved.type, _state.value.selectedCategory, count)
+    }
+
+    private fun finishPastUpdate(update: Boolean) {
+        val offer = _state.value.pastUpdateOffer ?: return
+        _state.update { it.copy(pastUpdateOffer = null) }
+        viewModelScope.launch {
+            if (update) {
+                merchantRuleRepository.moveAllToCategory(offer.merchantKey, offer.type, offer.category.id)
+            }
+            closePage()
         }
     }
 
@@ -310,9 +349,9 @@ class TransactionCreateViewModel(
     ): List<AccountUiModel> {
         return accounts.map { account ->
             account.toAccountUiModel(
-                getFormattedAmountUseCase.invoke(account.amount, currency),
+                getFormattedAmountUseCase.invoke(account.amount, account.currency(currency)),
                 if (account.type == AccountType.CREDIT) {
-                    getFormattedAmountUseCase.invoke(account.getAvailableCreditLimit(), currency)
+                    getFormattedAmountUseCase.invoke(account.getAvailableCreditLimit(), account.currency(currency))
                 } else {
                     null
                 }
@@ -331,6 +370,10 @@ class TransactionCreateViewModel(
                 showNumberPad = false
             )
         }
+    }
+
+    private fun setMerchant(merchant: String) {
+        _state.update { it.copy(merchant = it.merchant.copy(value = merchant)) }
     }
 
     private fun setNotes(notes: String) {
@@ -372,6 +415,8 @@ class TransactionCreateViewModel(
             TransactionCreateAction.DismissDeleteDialog -> dismissDeleteDialog()
             TransactionCreateAction.Delete -> deleteTransaction()
             TransactionCreateAction.Save -> save()
+            TransactionCreateAction.UpdatePastTransactions -> finishPastUpdate(update = true)
+            TransactionCreateAction.KeepPastTransactions -> finishPastUpdate(update = false)
 
             is TransactionCreateAction.OpenAccountCreate -> openAccountCreate()
             is TransactionCreateAction.OpenCategoryCreate -> openCategoryCreate()

@@ -10,6 +10,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:banking"))
     implementation(project(":feature:export"))
     implementation(project(":feature:filter"))
     implementation(project(":feature:reminder"))

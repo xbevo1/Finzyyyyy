@@ -8,5 +8,6 @@ import com.naveenapps.expensemanager.core.model.Currency
 data class OnboardingState(
     val currency: Currency,
     val accounts: List<AccountUiModel>,
-    val showCurrencySelection: Boolean
+    val showCurrencySelection: Boolean,
+    val selectedBankId: String? = null,
 )

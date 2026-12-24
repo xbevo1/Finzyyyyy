@@ -33,6 +33,10 @@ sealed class TransactionCreateAction {
 
     data object Save : TransactionCreateAction()
 
+    data object UpdatePastTransactions : TransactionCreateAction()
+
+    data object KeepPastTransactions : TransactionCreateAction()
+
     data class SetNumberPadValue(val amount: String?) : TransactionCreateAction()
 
     data object ShowNumberPad : TransactionCreateAction()

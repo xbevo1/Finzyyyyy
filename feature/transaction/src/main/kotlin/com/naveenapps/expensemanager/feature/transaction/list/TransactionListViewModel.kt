@@ -1,5 +1,7 @@
 package com.naveenapps.expensemanager.feature.transaction.list
 
+import com.naveenapps.expensemanager.core.model.currency
+import com.naveenapps.expensemanager.core.model.inOneCurrency
 import androidx.annotation.DrawableRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -39,21 +41,23 @@ class TransactionListViewModel(
         combine(
             getCurrencyUseCase.invoke(),
             getTransactionWithFilterUseCase.invoke(),
-        ) { currency, transactions ->
+        ) { mainCurrency, transactions ->
+            val totals = transactions.orEmpty().inOneCurrency(mainCurrency)
+            val counted = totals.transactions.mapTo(HashSet()) { it.id }
 
             val groupedItem = transactions?.groupBy {
                 it.createdOn.toCompleteDateWithDate()
             }?.map {
-                val totalAmount = it.value.toTransactionSum()
+                val totalAmount = it.value.filter { transaction -> transaction.id in counted }.toTransactionSum()
                 TransactionGroup(
                     date = it.key,
                     amountTextColor = totalAmount.getAmountTextColor(),
-                    totalAmount = getFormattedAmountUseCase.invoke(totalAmount, currency),
+                    totalAmount = getFormattedAmountUseCase.invoke(totalAmount, totals.currency),
                     transactions = it.value.map { transaction ->
                         transaction.toTransactionUIModel(
                             getFormattedAmountUseCase.invoke(
                                 transaction.amount.amount,
-                                currency,
+                                transaction.currency(mainCurrency),
                             ),
                         )
                     },

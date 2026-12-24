@@ -1,5 +1,7 @@
 package com.naveenapps.expensemanager.feature.dashboard
 
+import com.naveenapps.expensemanager.core.model.currency
+import com.naveenapps.expensemanager.core.model.inOneCurrency
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.naveenapps.expensemanager.core.common.utils.AppCoroutineDispatchers
@@ -71,13 +73,15 @@ class DashboardViewModel(
             getTransactionWithFilterUseCase.invoke(),
             getAllAccountsUseCase.invoke(),
             getDateRangeUseCase.invoke(),
-        ) { currency, transactions, accounts, dateRange ->
+        ) { mainCurrency, transactions, accounts, dateRange ->
+            val totals = transactions.orEmpty().inOneCurrency(mainCurrency)
+            val currency = totals.currency
 
             val filteredTransactions = (transactions?.map {
                 it.toTransactionUIModel(
                     getFormattedAmountUseCase.invoke(
                         it.amount.amount,
-                        currency,
+                        it.currency(mainCurrency),
                     ),
                 )
             } ?: emptyList()).take(MAX_TRANSACTIONS_IN_LIST)
@@ -86,12 +90,12 @@ class DashboardViewModel(
                 it.toAccountUiModel(
                     getFormattedAmountUseCase.invoke(
                         it.amount,
-                        currency,
+                        it.currency(mainCurrency),
                     ),
                     if (it.type == AccountType.CREDIT) {
                         getFormattedAmountUseCase.invoke(
                             it.getAvailableCreditLimit(),
-                            currency
+                            it.currency(mainCurrency)
                         )
                     } else {
                         null
@@ -99,13 +103,11 @@ class DashboardViewModel(
                 )
             }
 
-            val incomeValue = transactions?.filter { it.type == TransactionType.INCOME }?.sumOf {
-                it.amount.amount
-            } ?: 0.0
+            val incomeValue = totals.transactions.filter { it.type == TransactionType.INCOME }
+                .sumOf { it.amount.amount }
 
-            val expenseValue = transactions?.filter { it.type == TransactionType.EXPENSE }?.sumOf {
-                it.amount.amount
-            } ?: 0.0
+            val expenseValue = totals.transactions.filter { it.type == TransactionType.EXPENSE }
+                .sumOf { it.amount.amount }
 
 
             _state.update {

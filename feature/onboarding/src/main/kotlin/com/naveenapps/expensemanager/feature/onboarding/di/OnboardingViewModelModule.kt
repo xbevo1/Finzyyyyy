@@ -15,6 +15,7 @@ val OnboardingViewModelModule = module {
             saveCurrencyUseCase = get(),
             setOnboardingStatusUseCase = get(),
             getFormattedAmountUseCase = get(),
+            settingsRepository = get(),
             composeNavigator = get()
         )
     }

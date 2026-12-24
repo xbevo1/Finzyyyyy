@@ -1,5 +1,6 @@
 package com.naveenapps.expensemanager.feature.settings
 
+import com.naveenapps.expensemanager.core.banking.BankParsers
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -245,6 +246,16 @@ private fun SettingsScreenContent(
         // Notifications and automatic transaction capture
         SettingsSection(title = stringResource(R.string.notifications)) {
             AppCardView {
+                DropdownSettingItem(
+                    label = stringResource(id = R.string.your_bank),
+                    selectedValue = BankParsers.find(state.selectedBankId)?.displayName
+                        ?: stringResource(id = R.string.no_bank_selected),
+                    icon = Icons.Outlined.AccountBalance,
+                    items = BankParsers.selectable.map { it.displayName },
+                    onItemSelected = { index ->
+                        onAction.invoke(SettingAction.SelectBank(BankParsers.selectable[index].id))
+                    },
+                )
                 SettingRow(
                     onClick = onOpenAutomaticTracking,
                     title = stringResource(id = R.string.automatic_transaction_tracking),

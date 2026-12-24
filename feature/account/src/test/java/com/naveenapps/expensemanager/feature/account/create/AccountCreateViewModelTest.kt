@@ -185,7 +185,8 @@ class AccountCreateViewModelTest : BaseCoroutineTest() {
             val thirdState = awaitItem()
             Truth.assertThat(thirdState).isNotNull()
             Truth.assertThat(thirdState.amount.value).isEmpty()
-            Truth.assertThat(thirdState.amount.valueError).isTrue()
+            // A blank balance is allowed: it means the bank has not stated one yet.
+            Truth.assertThat(thirdState.amount.valueError).isFalse()
         }
     }
 

@@ -49,7 +49,9 @@
     <string name="app_lock_message">Require biometric or device credentials when opening the app</string>
 
     <string name="automatic_transaction_tracking">Automatic transaction tracking</string>
-    <string name="automatic_transaction_tracking_message">Capture ADCB app and bank-message notifications without SMS permission</string>
+    <string name="automatic_transaction_tracking_message">Capture bank-app and bank-message notifications without SMS permission</string>
     <string name="import_bank_statement">Import ADCB CSV statement</string>
     <string name="import_bank_statement_message">Add old debit and credit transactions from your bank export</string>
+    <string name="your_bank">Your bank</string>
+    <string name="no_bank_selected">Not selected</string>
 </resources>

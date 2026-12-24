@@ -28,6 +28,17 @@ data class TransactionCreateState(
     val showAccountSelection: Boolean,
     val showDateSelection: Boolean,
     val showTimeSelection: Boolean,
+    val merchant: TextFieldValue<String> = TextFieldValue(value = "", onValueChange = null),
+    val pastUpdateOffer: PastUpdateOffer? = null,
+)
+
+/** Shown after a category was learned while older transactions still have a different one. */
+data class PastUpdateOffer(
+    val merchantKey: String,
+    val merchantName: String,
+    val type: TransactionType,
+    val category: Category,
+    val count: Int,
 )
 
 enum class AccountSelection {
